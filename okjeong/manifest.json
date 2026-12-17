@@ -1,6 +1,6 @@
 {
-  "name": "옥정 3D",
-  "short_name": "옥정 3D",
+  "name": "도시 3D",
+  "short_name": "도시 3D",
   "start_url": "/city/okjeong/",
   "scope": "/city/okjeong/",
   "display": "standalone",
