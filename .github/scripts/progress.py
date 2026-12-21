@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """공정률 읽어 오기 (하루 한 번, GitHub Actions) → okjeong/progress.json
 - dt : 옥정중앙역 디에트르 (DB 디에트르 공정률 페이지의 '진행공정률 NN%')
+- a22: 양주옥정 A22블록(LH, PRJ-41630-0098) (더주택 사업 찾기 페이지의 사업 상세 '공사 NN.N %', 'YYYY년 M월 D일 기준')
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -9,6 +10,7 @@ import json, re, html, datetime, urllib.request
 OUT = 'okjeong/progress.json'
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
 DT_URL = 'https://www.db-detre.co.kr/web/constcomp/retrieve.do?compSeq=175'
+A22_URL = 'https://the-housing.vercel.app/citizen/projects?id=PRJ-41630-0098&sido=metro'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -64,13 +66,26 @@ def read_dt():
     return p, asof
 
 
+def read_a22():
+    t = text(get(A22_URL))
+    i = t.rfind('양주옥정(22블록)')   # 마지막 = 오른쪽 사업 상세(앞쪽은 목록 줄)
+    if i < 0:
+        raise ValueError('A22: 사업 이름을 못 찾음')
+    m = re.search(r'공사\s*(\d{1,3}(?:\.\d{1,2})?)\s*%', t[i:i + 600])
+    if not m or not 0 <= float(m.group(1)) <= 100:
+        raise ValueError('A22: 공정률 숫자를 못 찾음')
+    d = re.search(r'(20\d\d)년\s*(\d{1,2})월\s*(\d{1,2})일\s*기준', t)
+    asof = '%s-%02d-%02d' % (d.group(1), int(d.group(2)), int(d.group(3))) if d else None
+    return float(m.group(1)), asof
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt),):
+    for key, fn in (('dt', read_dt), ('a22', read_a22)):
         try:
             p, asof = fn()
             old = cur.get(key) or {}
