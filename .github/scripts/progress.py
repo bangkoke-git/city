@@ -75,8 +75,12 @@ def read_dt():
 
 
 def read_s7():
-    url, page = follow(S7_URL, get(S7_URL))
+    first = get(S7_URL)
+    url, page = follow(S7_URL, first)
     t = text(page)
+    tm = re.search(r'(?is)<title>(.*?)</title>', page)
+    print('7호선 목록: 처음 %d자, 넘김 %s, 최종 %d자, 제목 %r, 글 번호 %d개' % (len(first), url != S7_URL, len(page), tm.group(1).strip()[:60] if tm else None, len(set(re.findall(r'wr_id=(\d+)', page)))))
+    if len(page) < 2000: print('7호선 목록 짧은 응답 태그:', re.findall(r'<(\w+)', page)[:30], re.findall(r'(?:href|src|url|location)[^"\']{0,12}["\']([^"\']{0,120})', page)[:6])
     ids = sorted({int(i) for i in re.findall(r'wr_id=(\d+)', page)})
     tries = [(url, t)]
     for wid in reversed(ids[-3:]):   # 최신 글부터
