@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """공정률 읽어 오기 (하루 한 번, GitHub Actions) → okjeong/progress.json
 - dt : 옥정중앙역 디에트르 (DB 디에트르 공정률 페이지의 '진행공정률 NN%')
-- s7 : 7호선 옥정~포천 광역철도 1공구 (공정현황 게시판 최신 글의 '공정률 NN%')
+(7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
-import json, re, sys, html, datetime, urllib.request, urllib.parse
+import json, re, html, datetime, urllib.request
 
 OUT = 'okjeong/progress.json'
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
 DT_URL = 'https://www.db-detre.co.kr/web/constcomp/retrieve.do?compSeq=175'
-S7_URL = 'http://okposub.co.kr/okjung_pochun01/bbs/board.php?bo_table=subway_progress'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -26,15 +25,6 @@ def get(url, ref=None):
         except Exception:
             pass
     return raw.decode('utf-8', 'replace')
-
-
-def follow(url, page, ref=None):
-    """자바스크립트·meta 새로고침으로 넘기는 짧은 페이지면 한 번 따라감"""
-    m = re.search(r'''(?:location\.(?:href|replace)\s*\(?\s*=?\s*|http-equiv=["']?refresh["']?[^>]*url=)["']?([^"'>;)\s]+)''', page, re.I)
-    if m and len(page) < 4000:
-        nxt = urllib.parse.urljoin(url, html.unescape(m.group(1)))
-        return nxt, get(nxt, url)
-    return url, page
 
 
 def text(page):
@@ -74,39 +64,13 @@ def read_dt():
     return p, asof
 
 
-def read_s7():
-    first = get(S7_URL)
-    url, page = follow(S7_URL, first)
-    t = text(page)
-    tm = re.search(r'(?is)<title>(.*?)</title>', page)
-    print('7호선 목록: 처음 %d자, 넘김 %s, 최종 %d자, 제목 %r, 글 번호 %d개' % (len(first), url != S7_URL, len(page), tm.group(1).strip()[:60] if tm else None, len(set(re.findall(r'wr_id=(\d+)', page)))))
-    if len(page) < 2000: print('7호선 목록 짧은 응답 태그:', re.findall(r'<(\w+)', page)[:30], re.findall(r'(?:href|src|url|location)[^"\']{0,12}["\']([^"\']{0,120})', page)[:6])
-    ids = sorted({int(i) for i in re.findall(r'wr_id=(\d+)', page)})
-    tries = [(url, t)]
-    for wid in reversed(ids[-3:]):   # 최신 글부터
-        u = re.sub(r'([?&])wr_id=\d+', '', url)
-        u = u + ('&' if '?' in u else '?') + 'wr_id=%d' % wid
-        try:
-            tries.insert(len(tries) - 1, (u, text(get(u, url))))
-        except Exception as e:
-            print('글 읽기 실패', wid, e)
-    for u, tt in tries:
-        p = pct_after(tt, [r'(?:전체|종합|누계|총)?\s*공정\s*률', r'공정\s*현황'], 160)
-        if p is not None:
-            ms = months(tt[:4000])
-            d = re.search(r'(20\d\d|\d\d)[-.](\d\d)[-.](\d\d)', tt)
-            asof = '%d-%02d' % max(ms) if ms else (('20' + d.group(1)[-2:]) + '-' + d.group(2) if d else None)
-            return p, asof
-    raise ValueError('7호선: 공정률 숫자를 못 찾음')
-
-
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('s7', read_s7)):
+    for key, fn in (('dt', read_dt),):
         try:
             p, asof = fn()
             old = cur.get(key) or {}
