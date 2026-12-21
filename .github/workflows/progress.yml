@@ -3,9 +3,6 @@ on:
   schedule:
     - cron: '40 15 * * *'   # 매일 한국 시간 00:40
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-m4syd6]   # 시험용(이 브랜치에선 저장 안 함)
-    paths: ['.github/scripts/progress.py', '.github/workflows/progress.yml']
 permissions:
   contents: write
 concurrency: { group: progress, cancel-in-progress: false }
