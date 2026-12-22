@@ -21,6 +21,11 @@ with cf.ThreadPoolExecutor(3) as ex:
         if t <= 0 or time.time() > end:
             print('못받음', c, t, first if t < 0 else ''); continue
         rs = list(ex.map(page, [(c, n) for n in range(2, (t + 99) // 100 + 1)]))
+        for _ in range(5):   # 빠진 쪽만 다시
+            miss = [i for i, x in enumerate(rs) if x[0] < 0 or not x[1]]
+            if not miss or time.time() > end: break
+            time.sleep(8)
+            for i, x in zip(miss, ex.map(page, [(c, i + 2) for i in miss])): rs[i] = x
         bad = sum(1 for x in rs if x[0] < 0); rows = first + [r for x in rs if x[0] >= 0 for r in x[1]]
         U, kinds = {}, {}
         for r in rows:
