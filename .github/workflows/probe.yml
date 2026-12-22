@@ -4,10 +4,11 @@ on:
     branches: [claude/project-thread-icv3zu]
 jobs:
   probe:
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5] } }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/unit_probe.py
+      - run: python3 .github/scripts/unit_probe.py ${{ matrix.part }}
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
