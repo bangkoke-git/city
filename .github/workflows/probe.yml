@@ -1,0 +1,13 @@
+name: 평형 자료 시험
+on:
+  push:
+    branches: [claude/project-thread-icv3zu]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/unit_probe.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
