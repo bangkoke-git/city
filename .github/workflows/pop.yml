@@ -1,0 +1,29 @@
+name: 거주 인구 받아 오기
+on:
+  schedule:
+    - cron: '50 17,23,5,11 1-15 * *'   # 매달 1~15일 한국 시간 02:50 · 08:50 · 14:50 · 20:50 (한 달에 한 번 바뀜. 정부 서버 연결이 안 되는 때가 있어 여러 번 확인, 이미 받았으면 금방 끝남)
+  push:
+    branches: [main]
+    paths: ['.github/scripts/pop_map.json', '.github/scripts/pop.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: pop, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/pop.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add okjeong/pop.json .github/scripts/pop_state.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -m '거주 인구 자동 갱신'
+          git pull --rebase origin main && git push
