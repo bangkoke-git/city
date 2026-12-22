@@ -1,14 +1,21 @@
-name: 평형 자료 시험
+name: 시험
 on:
   push:
     branches: [claude/project-thread-icv3zu]
 jobs:
-  probe:
-    strategy: { fail-fast: false, matrix: { part: [0] } }
+  t:
     runs-on: ubuntu-latest
-    timeout-minutes: 58
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/unit_probe.py ${{ matrix.part }}
+      - run: |
+          python3 - <<'E'
+          import json
+          p='okjeong/fee.json'; d=json.load(open(p))
+          for k in ('라피아노 스위첸 양주옥정 2단지','힐스테이트 파티오포레 1단지','디에트르에듀포레'): d[k].pop('ty')
+          d.pop('금호 제이드웰엔에이치에프'); json.dump(d,open(p,'w'))
+          E
+          python3 .github/scripts/fee.py
+          git diff --stat; git diff okjeong/fee.json | grep '^[-+]' | cut -c1-260
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
