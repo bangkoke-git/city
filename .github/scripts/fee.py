@@ -145,7 +145,14 @@ def size(code, v):
     v['hh'], v['area'] = int(num(i.get('hoCnt'))), round(num(i.get('privArea')), 2)
 
 
-LOTS = {'A10020228': ['904-1', '909-1', '911-1']}   # 땅 번호가 여럿인 단지(파티오포레 1·4·6단지)만. 나머지는 K-apt 주소에서 읽음
+# 땅 번호가 여럿이거나(파티오포레 1·4·6단지) K-apt 주소에 땅 번호가 빠진 단지만. 나머지는 K-apt 주소에서 읽음
+LOTS = {
+    'A10020228': ['904-1', '909-1', '911-1'],   # 파티오포레 1·4·6단지
+    'A10023328': ['1032'],   # 양주회천 14단지
+    'A10022729': ['1036'],   # 양주회천 15단지
+    'A10022665': ['939'],    # 양주회천 10단지
+    'A10022547': ['1049'],   # 회천 트루엘 시그니처
+}
 
 # 디에트르 에듀포레는 건축물대장 API가 301·306동 집을 일부만 줌. 받은 집은 301동이 모두 84㎡, 306동이 모두 75㎡라 동 세대수(146·114)로 채움(면적 합 87,312㎡ = K-apt 87,315㎡)
 FIXED = {'A10023212': [[75.12, 99.8, 502], [84.93, 113.0, 584]]}
@@ -153,24 +160,28 @@ FIXED = {'A10023212': [[75.12, 99.8, 502], [84.93, 113.0, 584]]}
 
 def types(code, v):
     """평형 목록 v['ty'] = [[전용면적㎡, 공급면적㎡, 세대수], …]: 건축물대장의 집마다 적힌 면적을 모음. 단지마다 한 번만 받으면 됨.
-    전용이 1㎡ 안으로 비슷한 집(84A·84B 등)은 한 평형으로 묶음. 세대수 합이 K-apt와 1% 넘게 다르면 덜 받은 것이라 안 씀"""
+    전용이 1㎡ 안으로 비슷한 집(84A·84B 등)은 한 평형으로 묶음. 세대수 합이 K-apt와 1% 넘게 다르면 덜 받은 것이라 안 씀.
+    못 채우면 까닭을 돌려줌(실행 기록에 남김)"""
     if code in FIXED:
         v['ty'] = FIXED[code]
-        return
+        return ''
     i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
     m, b = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', i.get('kaptAddr') or ''), str(i.get('bjdCode') or '')
-    lots, units = LOTS.get(code) or ([m.group(1)] if m else []), {}
+    lots, units = LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else []), {}
+    if not lots:
+        return ' / 평형 못 채움: K-apt 주소에 땅 번호가 없음(LOTS에 넣을 것)'
     for lot in lots:
         read_lot(units, lot, b)
     homes = sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home'])
     if abs(len(homes) - v['hh']) > v['hh'] * 0.01:
-        return
+        return f" / 평형 세대수가 안 맞음(대장 {len(homes)}, K-apt {v['hh']})"
     groups = []
     for own, sup in homes:
         if not groups or own - groups[-1][-1][0] > 1:
             groups.append([])
         groups[-1].append((own, sup))
     v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
+    return ''
 
 
 def read_lot(units, lot, b):
@@ -230,8 +241,7 @@ def main():
                 why += ' / 면적 못 받음 ' + str(e)
         if v and v.get('hh') and not v.get('ty') and time.time() < end:
             try:
-                types(code, v)
-                why += '' if v.get('ty') else ' / 평형 세대수가 안 맞음'
+                why += types(code, v)
             except ApiError as e:
                 why += ' / 평형 못 받음 ' + str(e)
         return code, why
