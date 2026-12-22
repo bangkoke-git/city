@@ -4,7 +4,7 @@ sys.path.insert(0, '.github/scripts')
 import fee
 from fee import ApiError, num
 if not fee.reachable(): raise SystemExit('정부 서버에 연결 안 됨')
-for name, code, lot in [('14단지', 'A10023328', '1032'), ('15단지', 'A10022729', '1036'), ('10단지', 'A10022665', '939'), ('트루엘', 'A10022547', '1049')]:
+for name, code, lot in [('14단지', 'A10023328', '1032')]:
     try:
         i = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code)); units = {}
         fee.read_lot(units, lot, str(i.get('bjdCode')))
