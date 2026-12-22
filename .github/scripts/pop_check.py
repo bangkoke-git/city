@@ -30,24 +30,18 @@ def items(j):
     h = r.get('head') or r.get('header') or r.get('body') or {}
     return ([it] if isinstance(it, dict) else it or []), h
 
-first = get('4163000000', 1, lv=3)
-if isinstance(first, str): print('첫 물음 실패:', first); sys.exit(1)
-it, h = items(first)
-print('머리', json.dumps(h, ensure_ascii=False)[:300])
-print('예', json.dumps(it[:1], ensure_ascii=False))
-codes = {x.get('stdgCd'): x.get('stgNm') or x.get('stdgNm') for x in it}
-for c in [f'41630{n:03d}00' for n in range(101, 125)]: codes.setdefault(c, None)
-for cd in sorted(c for c in codes if c and c.startswith('416301')):
-    agg = collections.OrderedDict(); page = 1; n = 0
+WANT = {'4163011400': {('옥정1동', t) for t in ('1', '11', '12', '24')} | {('옥정2동', t) for t in ('1', '2', '31', '32', '33', '34')},
+        '4163011500': None, '4163011600': None, '4163011700': None}
+if isinstance(get('4163000000', 1, lv=3, tries=2), str): print('연결 안 됨'); sys.exit(1)
+for cd, w in WANT.items():
+    page = 1
     while True:
         j = get(cd, page)
         if isinstance(j, str): print('실패', cd, page, j); break
         it, h = items(j)
-        if page == 1 and n == 0 and it and cd.endswith('1400'): print('통반 예', json.dumps(it[:2], ensure_ascii=False))
         for x in it:
-            k = (x.get('stdgNm') or x.get('stgNm'), x.get('dongNm'), x.get('tong'))
-            a = agg.setdefault(k, [0, 0, 0]); a[0] += int(x.get('totNmprCnt') or 0); a[1] += int(x.get('hhCnt') or 0); a[2] += 1
-        n += len(it)
+            k = (x['dongNm'], x['tong'])
+            if (w and k in w) or (w is None and x['dongNm'] == '회천2동' and (not x['tong'] or int(x['tong']) > 14)):
+                print('B', x['stdgNm'], *k, x['ban'], x['totNmprCnt'], x['hhCnt'], sep='|')
         if len(it) < 100: break
         page += 1
-    for k, a in agg.items(): print('T', cd, *[str(v) for v in k], *a, sep='|')
