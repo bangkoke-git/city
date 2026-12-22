@@ -1,0 +1,18 @@
+name: 통별 인구 확인(시험, 이 브랜치에서만)
+on:
+  push:
+    branches: [claude/project-thread-8s3yxc]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2, 3, 4] }   # 서버마다 연결이 안 되는 때가 있어 네 곳에서 시도
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/pop_check.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
