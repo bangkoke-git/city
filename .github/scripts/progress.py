@@ -4,6 +4,7 @@
 - a22: 양주옥정 A22블록(LH, PRJ-41630-0098) (더주택 사업 찾기 페이지의 사업 상세 '공사 NN.N %', 'YYYY년 M월 D일 기준')
 - gw : 지웰엘리움양주덕계역 (신영지웰 공정 페이지의 '전체 공정률 NN.NN%', 달 = 공정 실적이 올라온 가장 최근 달)
 - mo : GTX회천 대광로제비앙 모아엘가 (대광건영 공정 현황 페이지의 '전체 공정율 NN%', 페이지에 기준 날짜는 없음)
+- pg : 회천중앙역 파라곤 (파라곤 공사 현황 페이지 속 자료 glPG_Master의 가장 최근 달 tot_rate, 화면에는 자바스크립트가 채움)
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -15,6 +16,7 @@ DT_URL = 'https://www.db-detre.co.kr/web/constcomp/retrieve.do?compSeq=175'
 A22_URL = 'https://the-housing.vercel.app/citizen/projects?id=PRJ-41630-0098&sido=metro'
 GW_URL = 'https://www.g-well.co.kr/sales/constructionDetails.aspx?cpx_seq=42'
 MO_URL = 'https://clickdk.com/bbs/board.php?bo_table=work&wr_id=54'
+PG_URL = 'https://www.paragon.co.kr/pages/aptinfo/const_view.php?project_id=LI_yangju_a10-1'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -105,13 +107,28 @@ def read_mo():
     return float(m.group(1)), None
 
 
+def read_pg():
+    page = get(PG_URL)
+    if not re.search(r'회천중앙역\s*파라곤', text(page)):
+        raise ValueError('파라곤: 단지 이름을 못 찾음')
+    m = re.search(r'glPG_Master\s*=\s*(\[.*?\])\s*;', page, re.S)
+    best = None
+    for r in json.loads(m.group(1)) if m else []:
+        ym, v = str(r.get('yearmonth') or ''), str(r.get('tot_rate') or '').strip().rstrip('%')
+        if r.get('project_id') == 'LI_yangju_a10-1' and re.fullmatch(r'20\d\d(0[1-9]|1[0-2])', ym) and re.fullmatch(r'\d{1,3}(\.\d+)?', v) and float(v) <= 100:
+            best = max(best or ('', 0), (ym, float(v)))
+    if not best:
+        raise ValueError('파라곤: 공정률 숫자를 못 찾음')
+    return best[1], best[0][:4] + '-' + best[0][4:]
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg)):
         try:
             p, asof = fn()
             old = cur.get(key) or {}
