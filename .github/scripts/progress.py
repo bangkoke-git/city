@@ -7,6 +7,7 @@
 - pg : 회천중앙역 파라곤 (파라곤 공사 현황 페이지 속 자료 glPG_Master의 가장 최근 달 tot_rate, 화면에는 자바스크립트가 채움)
 - ept: 양주덕정역 에피트 (HL디앤아이한라 에피트 공정 현황 페이지의 큰 숫자 'NN%', 월별 글에 'YY년 M월 말 기준 NN.NN% 공정'이 있으면 그 소수점 숫자와 달)
 - a26: 양주회천 A26블록 (LH 청약플러스 공사진행현황에서 '회천'을 찾은 표의 A26 줄 '공정율', 표에 기준 날짜는 없음)
+- hsf: 덕계역 한신더휴 포레스트 (한신더휴 공사진척 페이지의 막대그래프. 전체 공정률은 없고 공사별 숫자만 있어서, 진행 중인 공사를 parts에 함께 적음)
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -21,6 +22,8 @@ MO_URL = 'https://clickdk.com/bbs/board.php?bo_table=work&wr_id=54'
 PG_URL = 'https://www.paragon.co.kr/pages/aptinfo/const_view.php?project_id=LI_yangju_a10-1'
 EPT_URL = 'https://brand.hldni.com/sub/views/work/work_view?aidx=1efcf22b3c2563a883f2fa8610a4020'
 A26_URL = 'https://apply.lh.or.kr/lhapply/land/cwsttList.do?bzdtNm=%ED%9A%8C%EC%B2%9C'   # bzdtNm = 회천
+HSF_URL = 'https://www.hs-thehue.com:446/ver01/constinfo/constinfo001_view.asp?sCODE=2033500&DO=PROGRESS'
+HSF_BARS = ('가설', '토공사', '골조', '마감', '준공')   # 막대 차례(이름은 배경 그림 안에 있음)
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -152,20 +155,34 @@ def read_a26():
     raise ValueError('A26: 공정률 숫자를 못 찾음')
 
 
+def read_hsf():
+    page = get(HSF_URL)
+    if not re.search(r'덕계역\s*한신더휴\s*포레스트', text(page)):
+        raise ValueError('한신더휴: 단지 이름을 못 찾음')
+    v = [float(n) for n in re.findall(r'class="graph0 graph0[1-5]"[^>]*>\s*<div>\s*(\d{1,3}(?:\.\d{1,2})?)\s*%', page)]
+    if len(v) != 5 or max(v) > 100:
+        raise ValueError('한신더휴: 막대그래프 숫자 5개를 못 찾음')
+    bars = list(zip(HSF_BARS, v))
+    parts = [[k, p] for k, p in bars[2:] if 0 < p < 100] or [list([b for b in bars if b[1] >= 100][-1:] or bars[:1])[0]]
+    d = re.search(r'<option[^>]*>\s*(20\d\d)년\s*(\d{1,2})월', page, re.I)   # 날짜 고르기의 맨 위 = 지금 보이는 가장 최근 달
+    return parts[0][1], '%s-%02d' % (d.group(1), int(d.group(2))) if d else None, {'parts': [list(q) for q in parts]}
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf)):
         try:
-            p, asof = fn()
+            p, asof, *more = fn()
+            more = more[0] if more else {}
             old = cur.get(key) or {}
-            new[key] = {'pct': p, 'asof': asof, 'checked': NOW.strftime('%Y-%m-%d %H:%M')}
-            if old.get('pct') == p and old.get('asof') == asof:
+            new[key] = {'pct': p, 'asof': asof, **more, 'checked': NOW.strftime('%Y-%m-%d %H:%M')}
+            if old.get('pct') == p and old.get('asof') == asof and all(old.get(k) == q for k, q in more.items()):
                 new[key]['checked'] = old.get('checked', new[key]['checked'])   # 같은 값이면 파일을 안 바꿈(쓸데없는 커밋 방지)
-            print(key, 'OK', p, asof)
+            print(key, 'OK', p, asof, more or '')
         except Exception as e:
             print(key, '실패(지난 값 유지):', e)
     if new != cur:
