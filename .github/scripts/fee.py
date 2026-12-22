@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""아파트 관리비 받아 오기 (하루 네 번 확인, GitHub Actions) → okjeong/fee.json
+자료: 국토교통부 공동주택관리정보시스템(K-apt) 공개 자료, 공공데이터포털 API. 인증키는 GitHub Secrets의 DATA_GO_KR_KEY 에만 있음.
+- 단지 더하기: fee_map.json 에 "지도 이름표 글자": ["K-apt 단지코드", "덧붙일 말(없어도 됨)"] 한 줄. 코드 찾기: python3 fee.py --list
+- 공개된 가장 최근 달을 찾아 새 달이면 받음(1·11·21일에는 고친 숫자가 있을 수 있어 모두 다시 받음).
+- 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
+기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
+"""
+import concurrent.futures as cf, datetime, http.client, json, os, re, sys, threading, time, urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = 'okjeong/fee.json'
+KST = datetime.timezone(datetime.timedelta(hours=9))
+NOW = datetime.datetime.now(KST)
+SIGUNGU = '41630'   # 양주시
+COMMON = ('AptCmnuseManageCostServiceV3', [f'getHsmp{n}V3' for n in (
+    'LaborCostInfo OfcrkCostInfo TaxdueInfo ClothingCostInfo EduTraingCostInfo VhcleMntncCostInfo EtcCostInfo CleaningCostInfo GuardCostInfo '
+    'DisinfectionCostInfo ElevatorMntncCostInfo HomeNetworkMntncCostInfo RepairsCostInfo FacilityMntncCostInfo SafetyCheckUpCostInfo '
+    'DisasterPreventionCostInfo ConsignManageFeeInfo').split()])
+INDIV = ('AptIndvdlzManageCostServiceV3', [f'getHsmp{n}V3' for n in (
+    'HeatCostInfo HotWaterCostInfo GasRentalFeeInfo ElectricityCostInfo WaterCostInfo WaterPurifierTankFeeInfo DomesticWasteFeeInfo '
+    'MovingInRepresentationMtgInfo BuildingInsuranceFeeInfo ElectionOrpnsInfo').split()])
+RESERVE = ('AptRepairsCostServiceV3', ['getHsmpMonthFeeInfoV3'])   # 장기수선충당금 그 달 부과액(sLevy). MonthRetalFee는 이름과 달리 쓴 돈(sUse)이라 안 씀
+
+
+class ApiError(Exception):
+    pass
+
+
+HOST, ROOT = 'apis.data.go.kr', '/1613000/'
+LOC = threading.local()
+
+
+def get(path):
+    """같은 연결을 계속 씀(부를 때마다 새로 연결하면 정부 서버가 자주 끊음)"""
+    c = getattr(LOC, 'c', None) or http.client.HTTPSConnection(HOST, timeout=25)
+    LOC.c = c
+    try:
+        c.request('GET', path, headers={'Accept': 'application/json'})
+        r = c.getresponse()
+        return r.status, r.read().decode('utf-8', 'replace')
+    except Exception:
+        LOC.c = None
+        c.close()
+        raise
+
+
+def call(svc, op, **q):
+    key = os.environ.get('DATA_GO_KR_KEY', '').strip()
+    if not key:
+        raise SystemExit('인증키(DATA_GO_KR_KEY)가 없음')
+    key = key if '%' in key else urllib.parse.quote(key, safe='')
+    path = f'{ROOT}{svc}/{op}?serviceKey={key}&' + urllib.parse.urlencode({**q, '_type': 'json'})
+    why = ''
+    for n in range(6):
+        if n:
+            time.sleep(min(20, 3 * n))
+        try:
+            st, raw = get(path)
+        except Exception as e:
+            why = type(e).__name__; continue
+        m = re.search(r'returnReasonCode"?\s*[:>]\s*"?(\d+)', raw)
+        if m:
+            why = '오류 코드 ' + m.group(1)
+            if m.group(1) in ('12', '20', '22', '30', '31'):   # 다시 해도 같은 오류(없는 주소·권한·하루 횟수·키)
+                break
+            continue
+        try:
+            res = json.loads(raw)['response']
+        except Exception:
+            why = f'알 수 없는 답(HTTP {st})'; continue
+        if str(res['header'].get('resultCode')) not in ('00', '0', '000'):
+            why = '결과 코드 ' + str(res['header'].get('resultCode')); continue
+        return res.get('body') or {}
+    raise ApiError(f'{op}: {why}')
+
+
+def reachable():
+    """GitHub 서버는 돌 때마다 주소가 달라 정부 서버에 연결이 안 되는 날이 있음 → 먼저 두드려 보고, 안 되면 조용히 끝냄(다음 차례에 다시)"""
+    for _ in range(2):
+        try:
+            get(ROOT + 'AptListService4/getSigunguAptList4')
+            return True
+        except Exception:
+            pass
+    return False
+
+
+def item(body):
+    it = body.get('item') or (body.get('items') or {})
+    it = it.get('item', it) if isinstance(it, dict) else it
+    return (it[0] if it else {}) if isinstance(it, list) else (it or {})
+
+
+def items(body):
+    it = body.get('items') or []
+    it = it.get('item', []) if isinstance(it, dict) else it
+    return it if isinstance(it, list) else [it]
+
+
+def num(v):
+    try:
+        return float(str(v).replace(',', ''))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def won(svc, op, code, ym, sure=False):
+    """한 항목의 금액 = 답에 든 금액 칸을 모두 더한 값(인건비처럼 여러 칸인 항목이 있음)"""
+    for n in range(3 if sure else 1):   # sure: 공개된 달인데 빈 답이면(가끔 있음) 두 번 더 물어봄
+        it = item(call(svc, op, kaptCode=code, searchDate=ym))
+        if it.get('kaptCode'):
+            break
+        if n < 2 and sure:
+            time.sleep(1)
+    return sum(num(v) for k, v in it.items() if k not in ('kaptCode', 'kaptName', 'searchDate'))
+
+
+def group(g, code, ym):
+    return round(sum(won(g[0], op, code, ym, True) for op in g[1]))
+
+
+def months():
+    y, m = NOW.year, NOW.month
+    for _ in range(6):
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+        yield f'{y}{m:02d}'
+
+
+def fetch(code, old, full):
+    """(값, 까닭). 새 달이 없으면 지난 값. 아직 덜 올라온 달(인건비나 전기료가 0)은 건너뜀"""
+    for ym in months():
+        if old and old['ym'] >= ym and not full:
+            return old, '그대로'
+        if won(COMMON[0], COMMON[1][0], code, ym) <= 0 or won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym) <= 0:
+            continue
+        return {**(old or {}), 'ym': ym, 'cm': group(COMMON, code, ym), 'iv': group(INDIV, code, ym), 'rs': group(RESERVE, code, ym)}, '새로 받음'
+    return old, '공개된 달 없음'
+
+
+def size(code, v):
+    """세대수(hoCnt, kaptdaCnt는 두 배로 적힌 단지가 많아 안 씀)·전용면적 합: 단지마다 한 번만 받으면 됨"""
+    i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    v['hh'], v['area'] = int(num(i.get('hoCnt'))), round(num(i.get('privArea')), 2)
+
+
+def main():
+    if not reachable():
+        print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
+        return
+    if '--list' in sys.argv:
+        for r in items(call('AptListService4', 'getSigunguAptList4', sigunguCode=SIGUNGU, numOfRows=1000, pageNo=1)):
+            print(r.get('kaptCode'), r.get('as3'), r.get('kaptName'))
+        return
+    want = json.load(open(os.path.join(HERE, 'fee_map.json'), encoding='utf-8'))
+    try:
+        cur = json.load(open(OUT, encoding='utf-8'))
+    except Exception:
+        cur = {}
+    full = '--full' in sys.argv or (NOW.day in (1, 11, 21) and NOW.hour < 6)   # 그날 첫 차례에만
+    got = {want[k][0]: {x: y for x, y in v.items() if x != 'note'} for k, v in cur.items() if k in want}
+    end, down = time.time() + 14 * 60, []
+
+    def one(code):
+        old = got.get(code)
+        if time.time() > end or len(down) >= 6:   # 연결이 계속 끊기면 받은 데까지만 저장하고 다음 차례에
+            return code, '다음 차례에'
+        why = ''
+        try:
+            v, why = fetch(code, old, full)
+            if v:
+                got[code] = v
+        except ApiError as e:
+            why = '실패(지난 값 유지) ' + str(e); down.append(code)
+        v = got.get(code)
+        if v and not v.get('area'):
+            try:
+                size(code, v)
+            except ApiError as e:
+                why += ' / 면적 못 받음 ' + str(e)
+        return code, why
+    codes = sorted({w[0] for w in want.values()}, key=lambda c: (got.get(c) or {}).get('ym', ''))   # 오래된 것부터
+    with cf.ThreadPoolExecutor(2) as ex:
+        for code, why in ex.map(one, codes):
+            print(code, why, got.get(code), flush=True)
+    new = {k: {**got[w[0]], **({'note': w[1]} if len(w) > 1 else {})} for k, w in want.items() if got.get(w[0])}
+    if new and new != cur:
+        with open(OUT, 'w', encoding='utf-8') as f:
+            f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new.items()) + '\n}\n')
+        print('바뀜', len(new), '단지')
+    else:
+        print('그대로')
+
+
+if __name__ == '__main__':
+    main()
