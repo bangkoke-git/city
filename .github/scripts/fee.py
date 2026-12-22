@@ -153,9 +153,9 @@ def types(code, v):
     i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
     m, b = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', i.get('kaptAddr') or ''), str(i.get('bjdCode') or '')
     lots, units = LOTS.get(code) or ([m.group(1)] if m else []), {}
-    for _ in range(3):   # 쪽마다 순서가 달라져 빠지는 집이 가끔 있음(디에트르 에듀포레) → 세대수가 맞을 때까지 다시 받아 합침
-        for lot in lots:
-            read_lot(units, lot, b)
+    for n in range(2):   # 단지 통째로 받으면 몇 동이 덜 오는 곳이 있음(디에트르 에듀포레 301·306동) → 세대수가 안 맞으면 동마다 따로 받아 합침
+        for lot, dong in [(lot, '') for lot in lots] if n == 0 else sorted({k[:2] for k in units if k[1]}):
+            read_lot(units, lot, b, dong)
         homes = sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home'])
         if abs(len(homes) - v['hh']) <= v['hh'] * 0.01:
             break
@@ -169,9 +169,9 @@ def types(code, v):
     v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
 
 
-def read_lot(units, lot, b):
+def read_lot(units, lot, b, dong=''):
     bun, _, ji = lot.partition('-')
-    q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100)
+    q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100, **({'dongNm': dong} if dong else {}))
     n = pages = 1
     while n <= pages:
         r = call('BldRgstHubService', 'getBrExposPubuseAreaInfo', pageNo=n, **q)
