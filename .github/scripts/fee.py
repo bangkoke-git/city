@@ -152,29 +152,38 @@ def types(code, v):
     전용이 1㎡ 안으로 비슷한 집(84A·84B 등)은 한 평형으로 묶음. 세대수 합이 K-apt와 1% 넘게 다르면 덜 받은 것이라 안 씀"""
     i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
     m, b = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', i.get('kaptAddr') or ''), str(i.get('bjdCode') or '')
-    units = {}
-    for lot in LOTS.get(code) or ([m.group(1)] if m else []):
-        bun, _, ji = lot.partition('-')
-        q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100)
-        n = pages = 1
-        while n <= pages:
-            r = call('BldRgstHubService', 'getBrExposPubuseAreaInfo', pageNo=n, **q)
-            pages, n = -(-int(num(r.get('totalCount'))) // 100), n + 1
-            for x in items(r):
-                u = units.setdefault((lot, x.get('dongNm'), x.get('hoNm')), {'home': False, 'own': {}, 'pub': {}})
-                what, a = str(x.get('etcPurps') or ''), num(x.get('area'))
-                if x.get('exposPubuseGbCdNm') == '전유':
-                    u['home'] |= bool(re.search('아파트|연립|다세대', str(x.get('mainPurpsCdNm'))))   # 상가는 뺌
-                    u['own'][x.get('flrNoNm'), a] = a
-                elif x.get('mainAtchGbCdNm') == '주건축물' and re.search('벽체|계단|코어|승강기|복도|ELEV', what) and not re.search('주차|기계|전기|펌프|지하(?!계단)', what):
-                    u['pub'][x.get('flrNoNm'), what, a] = a
+    lots, units = LOTS.get(code) or ([m.group(1)] if m else []), {}
+    for _ in range(3):   # 쪽마다 순서가 달라져 빠지는 집이 가끔 있음(디에트르 에듀포레) → 세대수가 맞을 때까지 다시 받아 합침
+        for lot in lots:
+            read_lot(units, lot, b)
+        homes = sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home'])
+        if abs(len(homes) - v['hh']) <= v['hh'] * 0.01:
+            break
+    else:
+        return
     groups = []
-    for own, sup in sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home']):
+    for own, sup in homes:
         if not groups or own - groups[-1][-1][0] > 1:
             groups.append([])
         groups[-1].append((own, sup))
-    if v.get('hh') and abs(sum(map(len, groups)) - v['hh']) <= v['hh'] * 0.01:
-        v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
+    v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
+
+
+def read_lot(units, lot, b):
+    bun, _, ji = lot.partition('-')
+    q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100)
+    n = pages = 1
+    while n <= pages:
+        r = call('BldRgstHubService', 'getBrExposPubuseAreaInfo', pageNo=n, **q)
+        pages, n = -(-int(num(r.get('totalCount'))) // 100), n + 1
+        for x in items(r):
+            u = units.setdefault((lot, x.get('dongNm'), x.get('hoNm')), {'home': False, 'own': {}, 'pub': {}})
+            what, a = str(x.get('etcPurps') or ''), num(x.get('area'))
+            if x.get('exposPubuseGbCdNm') == '전유':
+                u['home'] |= bool(re.search('아파트|연립|다세대', str(x.get('mainPurpsCdNm'))))   # 상가는 뺌
+                u['own'][x.get('flrNoNm'), a] = a
+            elif x.get('mainAtchGbCdNm') == '주건축물' and re.search('벽체|계단|코어|승강기|복도|ELEV', what) and not re.search('주차|기계|전기|펌프|지하(?!계단)', what):
+                u['pub'][x.get('flrNoNm'), what, a] = a
 
 
 def main():
