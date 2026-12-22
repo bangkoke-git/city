@@ -5,6 +5,7 @@
 - gw : 지웰엘리움양주덕계역 (신영지웰 공정 페이지의 '전체 공정률 NN.NN%', 달 = 공정 실적이 올라온 가장 최근 달)
 - mo : GTX회천 대광로제비앙 모아엘가 (대광건영 공정 현황 페이지의 '전체 공정율 NN%', 페이지에 기준 날짜는 없음)
 - pg : 회천중앙역 파라곤 (파라곤 공사 현황 페이지 속 자료 glPG_Master의 가장 최근 달 tot_rate, 화면에는 자바스크립트가 채움)
+- ept: 양주덕정역 에피트 (HL디앤아이한라 에피트 공정 현황 페이지의 큰 숫자 'NN%', 월별 글에 'YY년 M월 말 기준 NN.NN% 공정'이 있으면 그 소수점 숫자와 달)
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -17,6 +18,7 @@ A22_URL = 'https://the-housing.vercel.app/citizen/projects?id=PRJ-41630-0098&sid
 GW_URL = 'https://www.g-well.co.kr/sales/constructionDetails.aspx?cpx_seq=42'
 MO_URL = 'https://clickdk.com/bbs/board.php?bo_table=work&wr_id=54'
 PG_URL = 'https://www.paragon.co.kr/pages/aptinfo/const_view.php?project_id=LI_yangju_a10-1'
+EPT_URL = 'https://brand.hldni.com/sub/views/work/work_view?aidx=1efcf22b3c2563a883f2fa8610a4020'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -122,13 +124,30 @@ def read_pg():
     return best[1], best[0][:4] + '-' + best[0][4:]
 
 
+def read_ept():
+    page = get(EPT_URL)
+    t = text(page)
+    if not re.search(r'양주\s*덕정역\s*에피트', t):
+        raise ValueError('에피트: 단지 이름을 못 찾음')
+    m = re.search(r'work_view_info_percent[^>]*>\s*(\d{1,3}(?:\.\d{1,2})?)\s*%', page)
+    if not m or not 0 <= float(m.group(1)) <= 100:
+        raise ValueError('에피트: 공정률 숫자를 못 찾음')
+    p = float(m.group(1))
+    d = re.search(r'(20\d\d)년\s*(\d{1,2})월\s*공사\s*진[행척]\s*현황', t)
+    asof = '%s-%02d' % (d.group(1), int(d.group(2))) if d else None
+    n = re.search(r'(?:20)?(\d\d)년\s*(\d{1,2})월\s*말?\s*기준\s*(\d{1,3}\.\d{1,2})\s*%\s*공정', t)   # 큰 숫자와 1 안쪽으로 맞을 때만(글이 지난달 것일 수 있음)
+    if n and abs(float(n.group(3)) - p) < 1 and 1 <= int(n.group(2)) <= 12:
+        p, asof = float(n.group(3)), '20%s-%02d' % (n.group(1), int(n.group(2)))
+    return p, asof
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept)):
         try:
             p, asof = fn()
             old = cur.get(key) or {}
