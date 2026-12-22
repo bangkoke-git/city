@@ -6,7 +6,7 @@ L = {'A10027239':'955','A10022629':'885','A10026829':'958','A10024462':'968','A1
 if not fee.reachable():
     print('정부 서버에 연결 안 됨'); sys.exit(0)
 done = json.load(open('.github/scripts/done.json')) if os.path.exists('.github/scripts/done.json') else []
-todo = [c for i, c in enumerate([c for c in L if c not in done]) if i % 6 == part]
+todo = [c for i, c in enumerate([c for c in L if c not in done]) if i % 2 == part]
 def page(a):
     c, n = a; b, _, j = L[c].partition('-')
     try:
@@ -14,7 +14,7 @@ def page(a):
         return int(r.get('totalCount') or 0), fee.items(r)
     except fee.ApiError as e:
         return -1, str(e)
-end = time.time() + 20 * 60
+end = time.time() + 50 * 60
 with cf.ThreadPoolExecutor(3) as ex:
     for c in todo:
         t, first = page((c, 1))
@@ -35,7 +35,7 @@ with cf.ThreadPoolExecutor(3) as ex:
             if key in u[2]: continue      # 같은 줄이 두 번 온 것
             u[2].add(key)
             if not pub: u[0] += a; u[3] = r.get('mainPurpsCdNm') or ''
-            elif mainb and not re.search('주차|기계|전기|관리|경비|펌프|연결통로|경로당|어린이|보육', s): u[1] += a; kinds[s] = kinds.get(s, 0) + 1
+            elif mainb and not re.search('주차|기계|전기|관리|경비|펌프|연결통로|경로당|어린이|보육|지하(?!계단)', s): u[1] += a; kinds[s] = kinds.get(s, 0) + 1
             else: kinds['X ' + ('주' if mainb else '부') + s[:24]] = kinds.get('X ' + ('주' if mainb else '부') + s[:24], 0) + 1
         T = {}
         for (d, h), u in U.items():

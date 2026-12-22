@@ -144,6 +144,39 @@ def size(code, v):
     v['hh'], v['area'] = int(num(i.get('hoCnt'))), round(num(i.get('privArea')), 2)
 
 
+LOTS = {'A10020228': ['904-1', '909-1', '911-1']}   # 땅 번호가 여럿인 단지(파티오포레 1·4·6단지)만. 나머지는 K-apt 주소에서 읽음
+
+
+def types(code, v):
+    """평형 목록 v['ty'] = [[전용면적㎡, 공급면적㎡, 세대수], …]: 건축물대장의 집마다 적힌 면적을 모음. 단지마다 한 번만 받으면 됨.
+    전용이 1㎡ 안으로 비슷한 집(84A·84B 등)은 한 평형으로 묶음. 세대수 합이 K-apt와 1% 넘게 다르면 덜 받은 것이라 안 씀"""
+    i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    m, b = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', i.get('kaptAddr') or ''), str(i.get('bjdCode') or '')
+    units = {}
+    for lot in LOTS.get(code) or ([m.group(1)] if m else []):
+        bun, _, ji = lot.partition('-')
+        q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100)
+        n = pages = 1
+        while n <= pages:
+            r = call('BldRgstHubService', 'getBrExposPubuseAreaInfo', pageNo=n, **q)
+            pages, n = -(-int(num(r.get('totalCount'))) // 100), n + 1
+            for x in items(r):
+                u = units.setdefault((lot, x.get('dongNm'), x.get('hoNm')), {'home': False, 'own': {}, 'pub': {}})
+                what, a = str(x.get('etcPurps') or ''), num(x.get('area'))
+                if x.get('exposPubuseGbCdNm') == '전유':
+                    u['home'] |= bool(re.search('아파트|연립|다세대', str(x.get('mainPurpsCdNm'))))   # 상가는 뺌
+                    u['own'][x.get('flrNoNm'), a] = a
+                elif x.get('mainAtchGbCdNm') == '주건축물' and re.search('벽체|계단|코어|승강기|복도|ELEV', what) and not re.search('주차|기계|전기|펌프|지하(?!계단)', what):
+                    u['pub'][x.get('flrNoNm'), what, a] = a
+    groups = []
+    for own, sup in sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home']):
+        if not groups or own - groups[-1][-1][0] > 1:
+            groups.append([])
+        groups[-1].append((own, sup))
+    if v.get('hh') and abs(sum(map(len, groups)) - v['hh']) <= v['hh'] * 0.01:
+        v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
+
+
 def main():
     if not reachable():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
@@ -178,6 +211,12 @@ def main():
                 size(code, v)
             except ApiError as e:
                 why += ' / 면적 못 받음 ' + str(e)
+        if v and v.get('hh') and not v.get('ty') and time.time() < end:
+            try:
+                types(code, v)
+                why += '' if v.get('ty') else ' / 평형 세대수가 안 맞음'
+            except ApiError as e:
+                why += ' / 평형 못 받음 ' + str(e)
         return code, why
     codes = sorted({w[0] for w in want.values()}, key=lambda c: (got.get(c) or {}).get('ym', ''))   # 오래된 것부터
     with cf.ThreadPoolExecutor(2) as ex:

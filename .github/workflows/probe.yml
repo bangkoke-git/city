@@ -4,9 +4,9 @@ on:
     branches: [claude/project-thread-icv3zu]
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5] } }
+    strategy: { fail-fast: false, matrix: { part: [0, 1] } }
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/unit_probe.py ${{ matrix.part }}
