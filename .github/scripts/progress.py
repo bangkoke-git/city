@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""공정률 읽어 오기 (하루 한 번, GitHub Actions) → okjeong/progress.json
+"""공정률 읽어 오기 (하루 네 번, GitHub Actions) → okjeong/progress.json
 - dt : 옥정중앙역 디에트르 (DB 디에트르 공정률 페이지의 '진행공정률 NN%')
 - a22: 양주옥정 A22블록(LH, PRJ-41630-0098) (더주택 사업 찾기 페이지의 사업 상세 '공사 NN.N %', 'YYYY년 M월 D일 기준')
+- gw : 지웰엘리움양주덕계역 (신영지웰 공정 페이지의 '전체 공정률 NN.NN%', 달 = 공정 실적이 올라온 가장 최근 달)
 - mo : GTX회천 대광로제비앙 모아엘가 (대광건영 공정 현황 페이지의 '전체 공정율 NN%', 페이지에 기준 날짜는 없음)
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
@@ -12,6 +13,7 @@ OUT = 'okjeong/progress.json'
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
 DT_URL = 'https://www.db-detre.co.kr/web/constcomp/retrieve.do?compSeq=175'
 A22_URL = 'https://the-housing.vercel.app/citizen/projects?id=PRJ-41630-0098&sido=metro'
+GW_URL = 'https://www.g-well.co.kr/sales/constructionDetails.aspx?cpx_seq=42'
 MO_URL = 'https://clickdk.com/bbs/board.php?bo_table=work&wr_id=54'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
@@ -81,6 +83,18 @@ def read_a22():
     return float(m.group(1)), asof
 
 
+def read_gw():
+    page = get(GW_URL)
+    t = text(page)
+    if not re.search(r'지웰\s*엘리움\s*양주\s*덕계역', t):
+        raise ValueError('지웰엘리움: 단지 이름을 못 찾음')
+    m = re.search(r'전체\s*공정률\s*:?\s*(\d{1,3}(?:\.\d{1,2})?)\s*%', t)
+    if not m or not 0 <= float(m.group(1)) <= 100:
+        raise ValueError('지웰엘리움: 공정률 숫자를 못 찾음')
+    d = re.search(r"ajax_search\(\s*'(20\d\d)'\s*,\s*'(\d{1,2})'\s*\)", page)   # 페이지가 처음 펼치는 달 = 공정 실적이 올라온 가장 최근 달
+    return float(m.group(1)), '%s-%02d' % (d.group(1), int(d.group(2))) if d else None
+
+
 def read_mo():
     t = text(get(MO_URL))
     if '모아엘가' not in t:
@@ -97,7 +111,7 @@ def main():
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('mo', read_mo)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo)):
         try:
             p, asof = fn()
             old = cur.get(key) or {}
