@@ -6,6 +6,7 @@
 - mo : GTX회천 대광로제비앙 모아엘가 (대광건영 공정 현황 페이지의 '전체 공정율 NN%', 페이지에 기준 날짜는 없음)
 - pg : 회천중앙역 파라곤 (파라곤 공사 현황 페이지 속 자료 glPG_Master의 가장 최근 달 tot_rate, 화면에는 자바스크립트가 채움)
 - ept: 양주덕정역 에피트 (HL디앤아이한라 에피트 공정 현황 페이지의 큰 숫자 'NN%', 월별 글에 'YY년 M월 말 기준 NN.NN% 공정'이 있으면 그 소수점 숫자와 달)
+- a26: 양주회천 A26블록 (LH 청약플러스 공사진행현황에서 '회천'을 찾은 표의 A26 줄 '공정율', 표에 기준 날짜는 없음)
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -19,6 +20,7 @@ GW_URL = 'https://www.g-well.co.kr/sales/constructionDetails.aspx?cpx_seq=42'
 MO_URL = 'https://clickdk.com/bbs/board.php?bo_table=work&wr_id=54'
 PG_URL = 'https://www.paragon.co.kr/pages/aptinfo/const_view.php?project_id=LI_yangju_a10-1'
 EPT_URL = 'https://brand.hldni.com/sub/views/work/work_view?aidx=1efcf22b3c2563a883f2fa8610a4020'
+A26_URL = 'https://apply.lh.or.kr/lhapply/land/cwsttList.do?bzdtNm=%ED%9A%8C%EC%B2%9C'   # bzdtNm = 회천
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -141,13 +143,22 @@ def read_ept():
     return p, asof
 
 
+def read_a26():
+    for a, body in re.findall(r'(?s)<tr class="detailView"([^>]*)>(.*?)</tr>', get(A26_URL)):
+        if '양주회천' in a and 'data-bnm="A26"' in a:
+            m = re.search(r'(\d{1,3}(?:\.\d{1,2})?)\s*%', text(body))
+            if m and float(m.group(1)) <= 100:
+                return float(m.group(1)), None
+    raise ValueError('A26: 공정률 숫자를 못 찾음')
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26)):
         try:
             p, asof = fn()
             old = cur.get(key) or {}
