@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """아파트 관리비 받아 오기 (하루 네 번 확인, GitHub Actions) → okjeong/fee.json
 자료: 국토교통부 공동주택관리정보시스템(K-apt) 공개 자료, 공공데이터포털 API. 인증키는 GitHub Secrets의 DATA_GO_KR_KEY 에만 있음.
-- 단지 더하기: fee_map.json 에 "지도 이름표 글자": ["K-apt 단지코드", "덧붙일 말(없어도 됨)"] 한 줄. 코드 찾기: python3 fee.py --list
+- 단지 더하기: fee_map.json 에 "지도 이름표 글자": ["K-apt 단지코드", "덧붙일 말(없어도 됨)"] 한 줄. 코드 찾기: Actions '관리비 받아 오기' 실행 기록의 '안 이은 단지' 줄
+  관리비와 평형 목록은 다음 차례에 저절로 채워짐
 - 공개된 가장 최근 달을 찾아 새 달이면 받음(1·11·21일에는 고친 숫자가 있을 수 있어 모두 다시 받음).
 - 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
@@ -144,15 +145,64 @@ def size(code, v):
     v['hh'], v['area'] = int(num(i.get('hoCnt'))), round(num(i.get('privArea')), 2)
 
 
+LOTS = {'A10020228': ['904-1', '909-1', '911-1']}   # 땅 번호가 여럿인 단지(파티오포레 1·4·6단지)만. 나머지는 K-apt 주소에서 읽음
+
+# 디에트르 에듀포레는 건축물대장 API가 301·306동 집을 일부만 줌. 받은 집은 301동이 모두 84㎡, 306동이 모두 75㎡라 동 세대수(146·114)로 채움(면적 합 87,312㎡ = K-apt 87,315㎡)
+FIXED = {'A10023212': [[75.12, 99.8, 502], [84.93, 113.0, 584]]}
+
+
+def types(code, v):
+    """평형 목록 v['ty'] = [[전용면적㎡, 공급면적㎡, 세대수], …]: 건축물대장의 집마다 적힌 면적을 모음. 단지마다 한 번만 받으면 됨.
+    전용이 1㎡ 안으로 비슷한 집(84A·84B 등)은 한 평형으로 묶음. 세대수 합이 K-apt와 1% 넘게 다르면 덜 받은 것이라 안 씀"""
+    if code in FIXED:
+        v['ty'] = FIXED[code]
+        return
+    i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    m, b = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', i.get('kaptAddr') or ''), str(i.get('bjdCode') or '')
+    lots, units = LOTS.get(code) or ([m.group(1)] if m else []), {}
+    for lot in lots:
+        read_lot(units, lot, b)
+    homes = sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home'])
+    if abs(len(homes) - v['hh']) > v['hh'] * 0.01:
+        return
+    groups = []
+    for own, sup in homes:
+        if not groups or own - groups[-1][-1][0] > 1:
+            groups.append([])
+        groups[-1].append((own, sup))
+    v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
+
+
+def read_lot(units, lot, b):
+    bun, _, ji = lot.partition('-')
+    q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100)
+    n = pages = 1
+    while n <= pages:
+        r = call('BldRgstHubService', 'getBrExposPubuseAreaInfo', pageNo=n, **q)
+        pages, n = -(-int(num(r.get('totalCount'))) // 100), n + 1
+        for x in items(r):
+            u = units.setdefault((lot, x.get('dongNm'), x.get('hoNm')), {'home': False, 'own': {}, 'pub': {}})
+            what, a = str(x.get('etcPurps') or ''), num(x.get('area'))
+            if x.get('exposPubuseGbCdNm') == '전유':
+                u['home'] |= bool(re.search('아파트|연립|다세대', str(x.get('mainPurpsCdNm'))))   # 상가는 뺌
+                u['own'][x.get('flrNoNm'), a] = a
+            elif x.get('mainAtchGbCdNm') == '주건축물' and re.search('벽체|계단|코어|승강기|복도|ELEV', what) and not re.search('주차|기계|전기|펌프|지하(?!계단)', what):
+                u['pub'][x.get('flrNoNm'), what, a] = a
+
+
 def main():
     if not reachable():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
         return
-    if '--list' in sys.argv:
-        for r in items(call('AptListService4', 'getSigunguAptList4', sigunguCode=SIGUNGU, numOfRows=1000, pageNo=1)):
-            print(r.get('kaptCode'), r.get('as3'), r.get('kaptName'))
-        return
     want = json.load(open(os.path.join(HERE, 'fee_map.json'), encoding='utf-8'))
+    try:   # 새 단지를 만들 때 코드를 찾는 목록(실행 기록에서 '안 이은 단지'를 보면 됨)
+        for r in items(call('AptListService4', 'getSigunguAptList4', sigunguCode=SIGUNGU, numOfRows=1000, pageNo=1)):
+            if '--list' in sys.argv or r.get('kaptCode') not in {w[0] for w in want.values()}:
+                print('안 이은 단지', r.get('kaptCode'), r.get('as3'), r.get('kaptName'))
+    except ApiError as e:
+        print('단지 목록 못 받음', e)
+    if '--list' in sys.argv:
+        return
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
@@ -178,6 +228,12 @@ def main():
                 size(code, v)
             except ApiError as e:
                 why += ' / 면적 못 받음 ' + str(e)
+        if v and v.get('hh') and not v.get('ty') and time.time() < end:
+            try:
+                types(code, v)
+                why += '' if v.get('ty') else ' / 평형 세대수가 안 맞음'
+            except ApiError as e:
+                why += ' / 평형 못 받음 ' + str(e)
         return code, why
     codes = sorted({w[0] for w in want.values()}, key=lambda c: (got.get(c) or {}).get('ym', ''))   # 오래된 것부터
     with cf.ThreadPoolExecutor(2) as ex:
