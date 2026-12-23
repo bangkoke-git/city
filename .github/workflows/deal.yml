@@ -18,7 +18,8 @@ jobs:
       - run: python3 .github/scripts/deal.py
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
-      - run: cat okjeong/deal.json || true
+      - run: python3 .github/scripts/_t.py; cat okjeong/deal.json || true
+        env: { DATA_GO_KR_KEY: "${{ secrets.DATA_GO_KR_KEY }}" }
         if: github.ref != 'refs/heads/main'
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'

@@ -2,7 +2,7 @@
 """아파트 실거래가 받아 오기 (3시간마다, GitHub Actions) → okjeong/deal.json
 자료: 국토교통부 실거래가 공개시스템, 공공데이터포털 API(아파트 매매·전월세). 인증키는 관리비와 같은 GitHub Secrets의 DATA_GO_KR_KEY.
 - 최근 24달을 모두 다시 받음(늦게 신고되거나 취소되는 거래가 있음). 취소된 거래는 뺌. 한 달이라도 못 받으면 저장하지 않고 다음 차례에.
-- 새 단지: fee_map.json에 한 줄만 있으면 K-apt 주소의 땅 번호로 저절로 이음. 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
+- 새 단지: 할 일 없음. fee_map.json에 관리비용 한 줄만 있으면 K-apt 주소의 땅 번호나 이름으로 저절로 이음(첫 거래가 나중에 신고돼도 그때 저절로 나옴). 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
   실행 기록의 '안 이은 거래' 줄에서 땅 번호와 이름을 볼 수 있음
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청한 자료(2026-12-23 신청). 신청이 풀려 거절되면 건너뜀
 결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세], …]}}, 거래는 새것부터 3건까지
@@ -47,19 +47,46 @@ def keys(r):
     return f"{umd} {text(r, 'jibun')}", umd + ' ' + re.sub(r'\s', '', text(r, 'aptNm') or text(r, 'mhouseNm'))
 
 
+def short(t):
+    """이름 견주기용: 띄어쓰기·기호와 어디에나 붙는 지역 이름을 뺌"""
+    return re.sub(r'[^0-9A-Za-z가-힣]|양주|옥정|회천|신도시|아파트|주거행복지원센터|LH', '', t).replace('쳐', '처').lower()
+
+
+def auto(name, code):
+    """fee_map.json에만 있는 단지의 찾을 열쇠: K-apt 주소의 '법정동 땅번호'와 '법정동 ~줄인 이름'(지도 이름표, K-apt 이름)"""
+    i = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    m = re.search(r'(\S+[동리])(?:\s+([1-9]\d*(?:-[1-9]\d*)?))?(?=[\s-]|$)', i.get('kaptAddr') or '')
+    if not m:
+        return []
+    return ([f'{m.group(1)} {m.group(2)}'] if m.group(2) else []) + sorted({f'{m.group(1)} ~{short(n)}' for n in (name, i.get('kaptName') or '') if short(n)})
+
+
 def lots():
-    """이름표 → 찾을 열쇠들. deal_map.json에 없는 단지는 K-apt 주소에서"""
+    """이름표 → 찾을 열쇠들. deal_map.json에 없는 단지는 저절로"""
     here = lambda f: json.load(open(os.path.join(fee.HERE, f), encoding='utf-8'))
     want = here('deal_map.json')
     for name, w in here('fee_map.json').items():
-        if name in want:
-            continue
-        a = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=w[0])).get('kaptAddr') or ''
-        m = re.search(r'(\S+[동리])\s+([1-9]\d*(?:-[1-9]\d*)?)', a)
-        if m:
-            want[name] = [f'{m.group(1)} {m.group(2)}']
-        print('저절로 이음' if m else '땅 번호가 없어 못 이음(deal_map.json에 넣을 것)', name, want.get(name))
+        if name not in want:
+            want[name] = auto(name, w[0])
+            print('저절로 이음', name, want[name])
     return want
+
+
+def finder(want):
+    """신고 한 건 → 이름표. 땅 번호·적힌 이름이 먼저, 줄인 이름은 한 단지만 가리킬 때만"""
+    index = {k: name for name, ks in want.items() for k in ks if '~' not in k}
+    loose = collections.defaultdict(set)
+    for name, ks in want.items():
+        for k in ks:
+            if '~' in k:
+                loose[k].add(name)
+
+    def find(r):
+        lot, nm = keys(r)
+        umd, _, n = nm.partition(' ')
+        near = loose.get(f'{umd} ~{short(n)}', ())
+        return index.get(lot) or index.get(nm) or (next(iter(near)) if len(near) == 1 else None)
+    return find
 
 
 def sizes(name, areas, ty):
@@ -117,13 +144,13 @@ def main():
                 raise
             print('연립·다세대 자료는 활용신청 전이라 건너뜀', s)
     by, seen = {'sale': collections.defaultdict(list), 'rent': collections.defaultdict(list)}, collections.Counter()
-    index = {k: name for name, ks in want.items() for k in ks}
+    find = finder(want)
     with cf.ThreadPoolExecutor(3) as ex:
         for (s, ym), got in zip(jobs, ex.map(lambda j: fetch(*j), jobs)):
             print(s, ym, len(got), flush=True)
             for r in got:
                 lot, nm = keys(r)
-                name = index.get(lot) or index.get(nm)
+                name = find(r)
                 if name:
                     by['rent' if s.endswith('Rent') else 'sale'][name].append(r)
                 elif text(r, 'umdNm') in AREA:
