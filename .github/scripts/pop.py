@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """아파트 단지별 거주 인구 받아 오기 (매달 초 확인, GitHub Actions) → okjeong/pop.json
 자료: 행정안전부 '법정동별(행정동 통반단위) 주민등록 인구 및 세대현황'(공공데이터포털). 인증키는 GitHub Secrets의 DATA_GO_KR_KEY 에만 있음.
+- 나이대 = 같은 통의 '성/연령별 주민등록 인구수'(남녀 합, 10살 단위로만 공개됨). gg는 견줄 경기도 전체. 이것만 못 받으면 인구는 그대로 저장하고 나이대는 지난 값을 둔 채 다음 차례에 다시 받음
 - 단지 인구 = 그 단지 통의 인구를 더한 값. 단지와 통 짝은 pop_map.json {"지도 이름표 글자": ["법정동 행정동", 통, …]}
 - 통에 다른 집이 섞여 세대수가 단지보다 5% 넘게 많으면 세대수 비율로 나누고 '약'(1)을 붙임
 - 새 아파트는 할 일 없음: fee_map.json에 이어 fee.json에 세대수가 생긴 단지 가운데 아직 통이 없는 단지는, 새로 생긴 통과 세대수가 맞고
@@ -12,6 +13,7 @@ import datetime, json, os, sys, time, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT, STATE = 'okjeong/pop.json', os.path.join(HERE, 'pop_state.json')
 DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200'}
+HH, AGE = 'stdgPpltnHhStus/selectStdgPpltnHhStus', 'stdgSexdAgePpltn/selectStdgSexdAgePpltn'
 norm = lambda t: ''.join(t.split())
 
 
@@ -23,18 +25,18 @@ def load(p, d):
         return d
 
 
-def fetch(cd, ym, page):
+def fetch(op, cd, ym, page, lv=4):
     key = os.environ.get('DATA_GO_KR_KEY', '').strip()
     if not key:
         raise SystemExit('인증키(DATA_GO_KR_KEY)가 없음')
     key = key if '%' in key else urllib.parse.quote(key, safe='')
-    q = urllib.parse.urlencode(dict(stdgCd=cd, srchFrYm=ym, srchToYm=ym, lv=4, regSeCd=1, type='JSON', numOfRows=100, pageNo=page))
+    q = urllib.parse.urlencode(dict(stdgCd=cd, srchFrYm=ym, srchToYm=ym, lv=lv, regSeCd=1, type='JSON', numOfRows=100, pageNo=page))
     why = ''
     for n in range(4):
         if n:
             time.sleep(3 * n)
         try:
-            with urllib.request.urlopen(f'https://apis.data.go.kr/1741000/stdgPpltnHhStus/selectStdgPpltnHhStus?serviceKey={key}&{q}', timeout=20) as r:
+            with urllib.request.urlopen(f'https://apis.data.go.kr/1741000/{op}?serviceKey={key}&{q}', timeout=20) as r:
                 j = json.loads(r.read().decode('utf-8', 'replace'))
             j = j.get('Response') or j.get('response') or j
             it = (j.get('items') or {}).get('item') or []
@@ -44,21 +46,52 @@ def fetch(cd, ym, page):
     raise ConnectionError(why)
 
 
-def tongs(ym):
-    """{'법정동 행정동': {통: [인구, 세대수]}} — 통이 아직 안 정해진 줄은 뺌"""
-    T = {}
-    for name, cd in DONG.items():
+def rows(op, ym):
+    """통이 정해진 줄(반마다 한 줄)을 ('법정동 행정동', 통, 줄)로"""
+    for cd in DONG.values():
         page = 1
         while True:
-            it = fetch(cd, ym, page)
+            it = fetch(op, cd, ym, page)
             for x in it:
                 if str(x.get('tong') or '').isdigit():
-                    a = T.setdefault(f"{x['stdgNm']} {x['dongNm']}", {}).setdefault(int(x['tong']), [0, 0])
-                    a[0] += int(x['totNmprCnt'] or 0); a[1] += int(x['hhCnt'] or 0)
+                    yield f"{x['stdgNm']} {x['dongNm']}", int(x['tong']), x
             if len(it) < 100:
                 break
             page += 1
+
+
+def tongs(ym):
+    """{'법정동 행정동': {통: [인구, 세대수]}}"""
+    T = {}
+    for g, t, x in rows(HH, ym):
+        a = T.setdefault(g, {}).setdefault(t, [0, 0])
+        a[0] += int(x['totNmprCnt'] or 0); a[1] += int(x['hhCnt'] or 0)
     return T
+
+
+def bands(x):
+    """한 줄의 남녀를 더해 [0~9세, 10대, 20대, …, 60대, 70세 이상]"""
+    a = [0] * 8
+    for d in range(11):   # 0~9세 … 90대, 100세 이상
+        a[min(d, 7)] += int(x[f'male{d * 10}AgeNmprCnt'] or 0) + int(x[f'feml{d * 10}AgeNmprCnt'] or 0)
+    return a
+
+
+def tong_ages(ym):
+    """{'법정동 행정동': {통: [0~9세, 10대, 20대, …, 60대, 70세 이상]}}"""
+    A = {}
+    for g, t, x in rows(AGE, ym):
+        a = A.setdefault(g, {}).setdefault(t, [0] * 8)
+        a[:] = map(sum, zip(a, bands(x)))
+    return A
+
+
+def gyeonggi(ym):
+    """견줄 경기도 전체의 나이대별 인구. lv=1은 시도마다 한 줄씩 옴"""
+    for x in fetch(AGE, '4100000000', ym, 1, lv=1):
+        if x['stdgCd'].startswith('41'):
+            return bands(x)
+    raise ConnectionError('경기도 줄이 없음')
 
 
 def runs(new, longest=6):
@@ -101,7 +134,13 @@ def people(T, r, hh, name):
     return [round(p * hh / h), 1, h] if hh and h > hh * 1.05 else [p, 0, h]
 
 
-def build(T, ym, old, state, pmap, fee):
+def age_of(A, r, v):
+    """단지의 나이대별 인구. 통에 다른 집이 섞인 단지는 인구와 같은 비율로 줄임"""
+    a = [sum(c) for c in zip(*(A[r[0]][t] for t in r[1:]))]
+    return [round(c * v[0] / sum(a)) for c in a] if v[1] else a
+
+
+def build(T, ym, old, state, pmap, fee, A=None):
     hh = {norm(k): v['hh'] for k, v in fee.items() if v.get('hh') and not v.get('note')}   # note: 여러 단지를 합친 숫자
     fixed = {norm(k) for k in pmap}
     auto = {k: v for k, v in state.get('auto', {}).items() if norm(k) not in fixed}
@@ -116,15 +155,18 @@ def build(T, ym, old, state, pmap, fee):
             print('새로 이음:', n, r)
         else:
             print('다음 달에도 같으면 이음:', n, r)
-    names = {}
+    names, ages = {}, {}
     for n, r in {**auto, **pmap}.items():
         v, o = people(T, r, hh.get(norm(n)), n), old.get('names', {}).get(n)
+        a = age_of(A, r, v) if v and A else old.get('ages', {}).get(n)
         if v and o and v[2] < o[2] * 0.85:   # 통이 나뉘어 한꺼번에 줄어든 것 → 지난 값 그대로, 사람이 확인
             print(f'한꺼번에 줄어 지난 값을 둠: {n} 세대수 {o[2]} → {v[2]}')
-            v = o
+            v, a = o, old.get('ages', {}).get(n)
         if v or o:
             names[n] = v or o
-    return {'ym': ym, 'names': names}, {'seen': seen, 'auto': auto, 'cand': {n: r for n, r in cand.items() if n not in auto}}
+            if a:
+                ages[n] = a
+    return {'ym': ym, 'names': names, 'ageYm': ym if A else old.get('ageYm', ''), 'ages': ages}, {'seen': seen, 'auto': auto, 'cand': {n: r for n, r in cand.items() if n not in auto}}
 
 
 def save(p, d):
@@ -137,7 +179,7 @@ def main():
     ym = (now.replace(day=1) - datetime.timedelta(days=1)).strftime('%Y%m')
     old, state = load(OUT, {}), load(STATE, {})
     pmap, fee = load(os.path.join(HERE, 'pop_map.json'), {}), load('okjeong/fee.json', {})
-    if old.get('ym') == ym and all(n in old['names'] for n in pmap):
+    if old.get('ym') == old.get('ageYm') == ym and all(n in old['names'] for n in pmap):
         print('이미 받은 달'); return
     try:
         T = tongs(ym)
@@ -145,12 +187,21 @@ def main():
         print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return
     if sum(len(v) for v in T.values()) < 80:
         print('아직 새 달 자료가 없음'); return
-    pop, st = build(T, ym, old, state, pmap, fee)
+    gg = old.get('gg', [])
+    try:
+        A, gg = tong_ages(ym), gyeonggi(ym)
+        if any(t not in A.get(g, {}) for g, ts in T.items() for t in ts):
+            print('나이대 자료가 아직 다 안 올라옴, 다음 차례에 다시'); A = None
+    except ConnectionError as e:
+        print('나이대 자료를 못 받음, 다음 차례에 다시:', e); A = None
+    pop, st = build(T, ym, old, state, pmap, fee, A)
+    pop['gg'] = gg
     if old.get('ym') == ym:   # 같은 달에 다시 받은 것은 '두 달 이어서'로 세지 않음
         st['auto'], st['cand'] = state.get('auto', {}), state.get('cand', {})
-        pop['names'] = {n: v for n, v in pop['names'].items() if n in pmap or n in st['auto']}
+        for k in ('names', 'ages'):
+            pop[k] = {n: v for n, v in pop[k].items() if n in pmap or n in st['auto']}
     save(OUT, pop); save(STATE, st)
-    print(ym, len(pop['names']), '단지')
+    print(ym, len(pop['names']), '단지, 나이대', len(pop['ages']), '단지')
 
 
 if __name__ == '__main__':
