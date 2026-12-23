@@ -24,8 +24,9 @@ def lonlat(x, z):
 
 
 def places():
-    m = re.search(r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+.*?\]\]', open('okjeong/index.html', encoding='utf-8').read())
-    return {a[0]: lonlat(a[2], a[3]) for a in json.loads(m.group(0)) if not SKIP.search(a[0])}
+    s = open('okjeong/index.html', encoding='utf-8').read()
+    m = re.search(r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+', s)
+    return {a[0]: lonlat(a[2], a[3]) for a in json.JSONDecoder().raw_decode(s, m.start())[0] if not SKIP.search(a[0])}
 
 
 def company(t):
