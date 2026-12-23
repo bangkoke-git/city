@@ -4,6 +4,7 @@
 - 단지 더하기: fee_map.json 에 "지도 이름표 글자": ["K-apt 단지코드", "덧붙일 말(없어도 됨)"] 한 줄. 코드 찾기: Actions '관리비 받아 오기' 실행 기록의 '안 이은 단지' 줄
   관리비와 평형 목록은 다음 차례에 저절로 채워짐
 - 공개된 가장 최근 달을 찾아 새 달이면 받음(1·11·21일에는 고친 숫자가 있을 수 있어 모두 다시 받음).
+- pre = [바로 앞 달, 그 달 전체 금액(원, 공개 안 됐으면 0)]: 단지마다 공개되는 때가 달라서, 순위 메뉴가 모두 같은 달로 견주려고 둠. 달이 바뀌면 지난 값이 옮겨 오고, 없으면 한 번 받음
 - 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -128,14 +129,32 @@ def months():
         yield f'{y}{m:02d}'
 
 
+def before(ym):
+    y, m = int(ym[:4]), int(ym[4:])
+    return f'{y - 1}12' if m == 1 else f'{y}{m - 1:02d}'
+
+
+def total(code, ym):
+    """그 달 단지 전체 금액. 공개 안 됐거나 덜 올라온 달은 0"""
+    if empty(code, ym, True):
+        return 0
+    return sum(group(g, code, ym) for g in (COMMON, INDIV, RESERVE))
+
+
+def empty(code, ym, sure=False):
+    """아직 덜 올라온 달(인건비나 전기료가 0)"""
+    return won(COMMON[0], COMMON[1][0], code, ym, sure) <= 0 or won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym, sure) <= 0
+
+
 def fetch(code, old, full):
     """(값, 까닭). 새 달이 없으면 지난 값. 아직 덜 올라온 달(인건비나 전기료가 0)은 건너뜀"""
     for ym in months():
         if old and old['ym'] >= ym and not full:
             return old, '그대로'
-        if won(COMMON[0], COMMON[1][0], code, ym) <= 0 or won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym) <= 0:
+        if empty(code, ym):
             continue
-        return {**(old or {}), 'ym': ym, 'cm': group(COMMON, code, ym), 'iv': group(INDIV, code, ym), 'rs': group(RESERVE, code, ym)}, '새로 받음'
+        pre = {'pre': [old['ym'], old['cm'] + old['iv'] + old['rs']]} if old and old['ym'] == before(ym) else {}
+        return {**(old or {}), **pre, 'ym': ym, 'cm': group(COMMON, code, ym), 'iv': group(INDIV, code, ym), 'rs': group(RESERVE, code, ym)}, '새로 받음'
     return old, '공개된 달 없음'
 
 
@@ -269,6 +288,11 @@ def main():
                 why += types(code, v)
             except ApiError as e:
                 why += ' / 평형 못 받음 ' + str(e)
+        if v and (v.get('pre') or [''])[0] != before(v['ym']) and time.time() < end and len(down) < 6:
+            try:
+                v['pre'] = [before(v['ym']), total(code, before(v['ym']))]
+            except ApiError as e:
+                why += ' / 앞 달 못 받음 ' + str(e)
         return code, why
     codes = sorted({w[0] for w in want.values()}, key=lambda c: (not odd(got.get(c) or {}), (got.get(c) or {}).get('ym', '')))   # 평형이 빈 단지 먼저, 그다음 오래된 것부터
     with cf.ThreadPoolExecutor(2) as ex:
