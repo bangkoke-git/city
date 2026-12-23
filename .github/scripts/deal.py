@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""아파트 실거래가 받아 오기 (하루 한 번, GitHub Actions) → okjeong/deal.json
+"""아파트 실거래가 받아 오기 (3시간마다, GitHub Actions) → okjeong/deal.json
 자료: 국토교통부 실거래가 공개시스템, 공공데이터포털 API(아파트 매매·전월세). 인증키는 관리비와 같은 GitHub Secrets의 DATA_GO_KR_KEY.
 - 최근 24달을 모두 다시 받음(늦게 신고되거나 취소되는 거래가 있음). 취소된 거래는 뺌. 한 달이라도 못 받으면 저장하지 않고 다음 차례에.
 - 새 단지: fee_map.json에 한 줄만 있으면 K-apt 주소의 땅 번호로 저절로 이음. 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
@@ -9,7 +9,7 @@
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import collections, concurrent.futures as cf, json, os, re, sys
+import collections, concurrent.futures as cf, json, os, re
 
 import fee
 
@@ -103,9 +103,6 @@ def main():
     except Exception:
         cur = {}
     today = fee.NOW.strftime('%Y%m%d')
-    if cur.get('at') == today and '--full' not in sys.argv:
-        print('오늘은 이미 받음')
-        return
     if not fee.reachable():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
         return
@@ -154,6 +151,9 @@ def main():
         print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *map(len, x[2:])] for x in t.values()])
     if len(names) < len(cur.get('names', {})) * 0.8:
         raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
+    if cur == json.loads(json.dumps({'at': today, 'from': yms[-1], 'names': names})):
+        print('그대로')
+        return
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in names.items()) + '\n}}\n')
     print('저장', len(names), '단지')
