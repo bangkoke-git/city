@@ -190,7 +190,9 @@ def main():
         ty = {}
     names, rank = {}, {}
     for name in want:
-        both = [once(by[k][name]) for k in ('sale', 'rent')]
+        both = [once(by['sale'][name]), by['rent'][name]]
+        if both[0]:   # 사고판 적이 없는 임대 단지는 같은 날 같은 층 여러 집이 같은 값에 계약하므로 전월세를 줄이지 않음
+            both[1] = once(both[1])
         rs = sorted(rows(*both), key=lambda x: -x[2])
         if not rs:
             print('거래 없음', name)
