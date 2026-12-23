@@ -185,7 +185,6 @@ def main():
         T = tongs(ym)
     except ConnectionError as e:
         print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return
-    print({g: {t: v[1] for t, v in sorted(ts.items())} for g, ts in T.items() if '삼숭' in g})   # 시험(합치기 전에 뺌)
     if sum(len(v) for v in T.values()) < 80:
         print('아직 새 달 자료가 없음'); return
     gg = old.get('gg', [])
