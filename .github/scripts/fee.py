@@ -136,14 +136,14 @@ def before(ym):
 
 def total(code, ym):
     """그 달 단지 전체 금액. 공개 안 됐거나 덜 올라온 달은 0"""
-    if empty(code, ym):
+    if empty(code, ym, True):
         return 0
     return sum(group(g, code, ym) for g in (COMMON, INDIV, RESERVE))
 
 
-def empty(code, ym):
+def empty(code, ym, sure=False):
     """아직 덜 올라온 달(인건비나 전기료가 0)"""
-    return won(COMMON[0], COMMON[1][0], code, ym) <= 0 or won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym) <= 0
+    return won(COMMON[0], COMMON[1][0], code, ym, sure) <= 0 or won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym, sure) <= 0
 
 
 def fetch(code, old, full):
