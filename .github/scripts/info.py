@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""단지 기본 정보와 초등학교 통학구역 받아 오기 (한 달에 세 번, GitHub Actions) → okjeong/info.json
+"""단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
 {지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, st [가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
+- 이번 주에 이미 다 받았으면(week) 바로 끝냄. 통학구역 파일(35MB)은 새 파일이 나왔거나(zid) 지도에 새 이름이 생겼을 때만 받음. push나 손으로 돌리면(--full) 주와 상관없이 받음
 - 자료에 없는 값은 칸을 아예 안 만듦(화면에서 빠짐). 받다가 실패하면 지난 값을 그대로 둠
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import concurrent.futures as cf, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
+import concurrent.futures as cf, datetime, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
 import shapefile
@@ -41,9 +42,9 @@ def kapt(code):
     except fee.ApiError as e:   # 자세한 정보만 없는 단지가 있음
         print(code, '자세한 정보 못 받음', e)
         d = {}
-    n, v = int(num(b.get('hoCnt'))), {}
+    n, v, ok = int(num(b.get('hoCnt'))), {}, bool(d)
     if not n:
-        return v
+        return v, ok
     v['n'] = n
     pk = int(num(d.get('kaptdPcnt')) + num(d.get('kaptdPcntu')))   # 지상 + 지하. 두 칸을 바꿔 적은 단지가 있어 합만 씀
     if 0.3 <= pk / n <= 4:
@@ -62,15 +63,17 @@ def kapt(code):
         t = str(t or '').strip()
         if t and t != b.get('kaptName'):
             v[k] = t
-    return v
+    return v, ok
 
 
-def zones():
-    """[(학교들, 도형 고리들)]. 좌표는 파일 그대로(중부원점 TM, m)"""
+def zones(have):
+    """[(학교들, 도형 고리들)], 기준일, 파일 번호. have와 파일 번호가 같으면 받지 않고 None. 좌표는 파일 그대로(중부원점 TM, m)"""
     ua = {'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.data.go.kr/data/15159265/fileData.do'}
     o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=120).read()
     pk = re.search(r"fn_fileDataDown\('15159265', '(uddi:[^']+)'", get(ua['Referer']).decode()).group(1)
+    if pk == have:
+        return None, '', pk
     q = {'publicDataPk': '15159265', 'publicDataDetailPk': pk, 'atchFileId': '', 'fileDetailSn': '1'}
     f = re.search(r'"atchFileId"\s*:\s*"([^"]+)"', get('https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?' + urllib.parse.urlencode(q)).decode()).group(1)
     z = zipfile.ZipFile(io.BytesIO(get(f'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={f}&fileDetailSn=1')))
@@ -84,7 +87,7 @@ def zones():
         date = max(date, str(a['BASE_DT']))
     if len(out) < 20:
         raise ValueError('통학구역이 너무 적음')
-    return out, date
+    return out, date, pk
 
 
 def tm(lon, lat):
@@ -115,28 +118,37 @@ def main():
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {'names': {}}
+    week = '%d-%02d' % fee.NOW.isocalendar()[:2]
+    if '--full' not in sys.argv and cur.get('week') == week:
+        print('이번 주에 이미 받음')
+        return
     want = json.load(open(os.path.join(fee.HERE, 'fee_map.json'), encoding='utf-8'))
     key = lambda t: re.sub(r'\s+', '', t)
     pos = places()
     old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'sc', 'near'}, {'sc', 'near'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
     code = {key(n): w[0] for n, w in want.items()}
-    got = {}
+    got, miss = {}, 0
     if fee.reachable():
         with cf.ThreadPoolExecutor(3) as ex:
             jobs = {c: ex.submit(kapt, c) for c in sorted(set(code.values()))}
         for c, j in jobs.items():
             try:
-                got[c] = j.result()
+                got[c], ok = j.result()
+                miss += not ok
             except fee.ApiError as e:
+                miss += 1
                 print(c, '실패(지난 값 유지)', e)
     else:
+        miss += 1
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
     try:
-        zs, date = zones()
+        zs, date, zid = zones(None if any(key(n) not in old for n in pos) else cur.get('zid'))
+        date = date or cur['zone']
     except Exception as e:
         print('통학구역 못 받음(지난 값 유지)', type(e).__name__)
-        zs, date = None, cur.get('zone', '')
+        zs, date, zid = None, cur.get('zone', ''), cur.get('zid', '')
+        miss += 1
     for n, v in new.items():
         o = old.get(key(n), {})
         g = got.get(code.get(key(n)))
@@ -156,11 +168,12 @@ def main():
                 v['near'] = 1
         else:
             print('통학구역 자료에 없는 자리', n)
-    new = {'zone': date, 'names': {n: v for n, v in new.items() if v}}
+    head = {'zone': date, 'zid': zid, 'week': cur.get('week', '') if miss else week}   # 하나라도 못 받았으면 이번 주 다음 차례에 다시
+    new = {**head, 'names': {n: v for n, v in new.items() if v}}
     print(json.dumps(new, ensure_ascii=False))
     if new != cur:
         with open(OUT, 'w', encoding='utf-8') as f:
-            f.write(json.dumps({'zone': date}, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
+            f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
         print('바뀜', len(new['names']), '곳')
 
 
