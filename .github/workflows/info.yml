@@ -1,17 +1,30 @@
 name: 단지 기본 정보 받아 오기
 on:
+  schedule:
+    - cron: '50 19,7 1,11,21 * *'   # 한국 시간 매달 2·12·22일 04:50과 1·11·21일 16:50 (정부 서버 연결이 안 되는 때가 있어 나눠서 여러 번)
   push:
-    branches: [claude/project-thread-scinmy]
-    paths: ['.github/scripts/probe.py']
+    branches: [main, claude/project-thread-scinmy]
+    paths: ['.github/scripts/fee_map.json', '.github/scripts/info.py', '.github/workflows/info.yml']   # 새 단지를 더하면 바로
+  workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency: { group: info, cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q pyshp shapely pyproj
-      - run: python3 .github/scripts/probe.py
+      - run: pip install -q pyshp==2.3.1
+      - run: python3 .github/scripts/info.py
         env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add okjeong/info.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -m '단지 기본 정보 자동 갱신'
+          git pull --rebase origin main && git push

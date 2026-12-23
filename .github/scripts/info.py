@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""단지 기본 정보와 초등학교 통학구역 받아 오기 (한 달에 세 번, GitHub Actions) → okjeong/info.json
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, st [가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆}}
+- 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
+- 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
+- 자료에 없는 값은 칸을 아예 안 만듦(화면에서 빠짐). 받다가 실패하면 지난 값을 그대로 둠
+기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
+"""
+import concurrent.futures as cf, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fee
+import shapefile
+
+OUT = 'okjeong/info.json'
+STATIONS = {'양주역': (127.0448, 37.7742), '덕계역': (127.0565, 37.8186), '덕정역': (127.0613, 37.8432)}   # 지금 열차가 서는 역만. 새 역이 문을 열면 한 줄
+SKIP = re.compile(r'역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|^회천중앙역 공사장$')   # 아파트가 아닌 이름표
+EDGE = {'힐스테이트 파티오포레 1단지', '힐스테이트 파티오포레 2단지', '힐스테이트 파티오포레 6단지', '라피아노 스위첸 양주옥정 1단지', '라피아노 스위첸 양주옥정 2단지', '범양마더빌 2단지'}   # 동이 통학구역 경계에서 20m 안(2026-12-23 동마다 재 봄)
+num = fee.num
+
+
+def lonlat(x, z):
+    """지도 화면 m → 경위도. 국가 GIS건물통합정보의 단지 가운데와 맞춘 식(어긋남 가운데값 3m)"""
+    return 127.093049132 + 1.13349948e-05 * x + 1.5142815e-07 * z, 37.824569705 + 1.07527562e-07 * x - 9.03342545e-06 * z
+
+
+def places():
+    m = re.search(r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+.*?\]\]', open('okjeong/index.html', encoding='utf-8').read())
+    return {a[0]: lonlat(a[2], a[3]) for a in json.loads(m.group(0)) if not SKIP.search(a[0])}
+
+
+def company(t):
+    t = re.sub(r'\(?주\)|주식회사|㈜', '', t or '')
+    return re.sub(r'\s*,\s*', ', ', t).strip()
+
+
+def kapt(code):
+    b = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    try:
+        d = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusDtlInfoV6', kaptCode=code))
+    except fee.ApiError as e:   # 자세한 정보만 없는 단지가 있음
+        print(code, '자세한 정보 못 받음', e)
+        d = {}
+    n, v = int(num(b.get('hoCnt'))), {}
+    if not n:
+        return v
+    v['n'] = n
+    pk = int(num(d.get('kaptdPcnt')) + num(d.get('kaptdPcntu')))   # 지상 + 지하. 두 칸을 바꿔 적은 단지가 있어 합만 씀
+    if 0.3 <= pk / n <= 4:
+        v['pk'] = pk
+    ev = [int(num(d.get('groundElChargerCnt'))), int(num(d.get('undergroundElChargerCnt')))]
+    if sum(ev):
+        v['ev'] = ev
+    if num(d.get('kaptdCccnt')) >= 10:   # 1대로 적힌 단지는 잘못 적은 것
+        v['cc'] = int(num(d['kaptdCccnt']))
+    dong, el, rider = num(b.get('kaptDongCnt')), int(num(d.get('kaptdEcnt'))), int(num(b.get('kaptdEcntp')))
+    if rider >= dong and el >= 1.3 * rider:   # 같은 승강기를 승객용·비상용으로 두 번 센 단지
+        el = rider
+    if el >= dong:
+        v['el'] = el
+    for k, t in (('heat', b.get('codeHeatNm')), ('bld', company(b.get('kaptBcompany'))), ('use', b.get('kaptUsedate')), ('bus', d.get('kaptdWtimebus'))):
+        t = str(t or '').strip()
+        if t and t != b.get('kaptName'):
+            v[k] = t
+    return v
+
+
+def zones():
+    """[(학교들, 도형 고리들)]. 좌표는 파일 그대로(중부원점 TM, m)"""
+    ua = {'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.data.go.kr/data/15159265/fileData.do'}
+    o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=120).read()
+    pk = re.search(r"fn_fileDataDown\('15159265', '(uddi:[^']+)'", get(ua['Referer']).decode()).group(1)
+    q = {'publicDataPk': '15159265', 'publicDataDetailPk': pk, 'atchFileId': '', 'fileDetailSn': '1'}
+    f = re.search(r'"atchFileId"\s*:\s*"([^"]+)"', get('https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?' + urllib.parse.urlencode(q)).decode()).group(1)
+    z = zipfile.ZipFile(io.BytesIO(get(f'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={f}&fileDetailSn=1')))
+    p = {n[-3:].lower(): io.BytesIO(z.read(n)) for n in z.namelist()}
+    r = shapefile.Reader(shp=p['shp'], shx=p['shx'], dbf=p['dbf'], encoding='cp949')
+    out, date = [], ''
+    for s in r.iterShapeRecords(bbox=[*tm(126.95, 37.70), *tm(127.17, 37.90)]):
+        a, pts, cut = s.record.as_dict(), s.shape.points, [*s.shape.parts, len(s.shape.points)]
+        names = [n + '초등학교' for n in re.sub(r'(공동)?통학구역$', '', a['HAKGUDO_NM']).split('초') if n]
+        out.append((names, [pts[i:j] for i, j in zip(cut, cut[1:])]))
+        date = max(date, str(a['BASE_DT']))
+    if len(out) < 20:
+        raise ValueError('통학구역이 너무 적음')
+    return out, date
+
+
+def tm(lon, lat):
+    """경위도 → 한국 중부원점 TM(GRS80, 원점 127°E 38°N, +200000/+600000)"""
+    a, f, k = 6378137.0, 1 / 298.257222101, math.pi / 180
+    e2 = f * (2 - f); ep = e2 / (1 - e2)
+
+    def m(p):
+        return a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * p - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * math.sin(2 * p) + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * math.sin(4 * p) - 35 * e2 ** 3 / 3072 * math.sin(6 * p))
+    p, l = lat * k, (lon - 127) * k
+    n, t, c, A = a / math.sqrt(1 - e2 * math.sin(p) ** 2), math.tan(p) ** 2, ep * math.cos(p) ** 2, l * math.cos(p)
+    x = n * (A + (1 - t + c) * A ** 3 / 6)
+    y = m(p) - m(38 * k) + n * math.tan(p) * (A * A / 2 + (5 - t + 9 * c + 4 * c * c) * A ** 4 / 24)
+    return 200000 + x, 600000 + y
+
+
+def inside(rings, x, y):
+    c = False
+    for r in rings:
+        for (x1, y1), (x2, y2) in zip(r, r[1:]):
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                c = not c
+    return c
+
+
+def main():
+    try:
+        cur = json.load(open(OUT, encoding='utf-8'))
+    except Exception:
+        cur = {'names': {}}
+    want = json.load(open(os.path.join(fee.HERE, 'fee_map.json'), encoding='utf-8'))
+    key = lambda t: re.sub(r'\s+', '', t)
+    pos = places()
+    old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'sc', 'near'}, {'sc', 'near'}
+    new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
+    code = {key(n): w[0] for n, w in want.items()}
+    got = {}
+    if fee.reachable():
+        with cf.ThreadPoolExecutor(3) as ex:
+            jobs = {c: ex.submit(kapt, c) for c in sorted(set(code.values()))}
+        for c, j in jobs.items():
+            try:
+                got[c] = j.result()
+            except fee.ApiError as e:
+                print(c, '실패(지난 값 유지)', e)
+    else:
+        print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
+    try:
+        zs, date = zones()
+    except Exception as e:
+        print('통학구역 못 받음(지난 값 유지)', type(e).__name__)
+        zs, date = None, cur.get('zone', '')
+    for n, v in new.items():
+        o = old.get(key(n), {})
+        g = got.get(code.get(key(n)))
+        v.update({**{k: x for k, x in o.items() if k not in PLACE}, **(g or {})})   # 이번에 빠진 칸은 지난 값
+        if n not in pos:
+            continue
+        lon, lat = pos[n]
+        s, km = min(((s, math.hypot((lon - a) * 88.2, (lat - b) * 111.0)) for s, (a, b) in STATIONS.items()), key=lambda q: q[1])
+        v['st'] = [s, round(km, 1)]
+        if zs is None:
+            v.update({k: x for k, x in o.items() if k in SC})
+            continue
+        sc = sorted({q for names, rings in zs if inside(rings, *tm(lon, lat)) for q in names})
+        if sc:
+            v['sc'] = sc
+            if n in EDGE:
+                v['near'] = 1
+        else:
+            print('통학구역 자료에 없는 자리', n)
+    new = {'zone': date, 'names': {n: v for n, v in new.items() if v}}
+    print(json.dumps(new, ensure_ascii=False))
+    if new != cur:
+        with open(OUT, 'w', encoding='utf-8') as f:
+            f.write(json.dumps({'zone': date}, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
+        print('바뀜', len(new['names']), '곳')
+
+
+if __name__ == '__main__':
+    main()
