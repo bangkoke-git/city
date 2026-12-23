@@ -1,0 +1,29 @@
+name: 실거래가 받아 오기
+on:
+  schedule:
+    - cron: '35 */3 * * *'   # 3시간마다(한국 시간 00:35 · 03:35 · 06:35 …). 정부 서버 연결이 안 되는 때가 있어 자주 확인, 바뀐 거래가 있을 때만 저장
+  push:
+    branches: [main]
+    paths: ['.github/scripts/deal_map.json', '.github/scripts/deal.py', '.github/workflows/deal.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: deal, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/deal.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add okjeong/deal.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -m '실거래가 자동 갱신'
+          git pull --rebase origin main && git push
