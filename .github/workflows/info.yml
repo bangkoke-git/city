@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '5 18,0,6,12 * * 1,2'   # 한국 시간 월·화·수에 걸쳐 여덟 번(03:05 · 09:05 · 15:05 · 21:05). 한 주에 한 번만 받고, 이미 받았으면 바로 끝남(정부 서버 연결이 안 되는 때가 있어 여러 번)
   push:
-    branches: [main, claude/project-thread-scinmy]
+    branches: [main]
     paths: ['.github/scripts/fee_map.json', '.github/scripts/info.py', '.github/workflows/info.yml']   # 새 단지를 더하면 바로
   workflow_dispatch:
 permissions:
