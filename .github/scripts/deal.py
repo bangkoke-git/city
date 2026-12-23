@@ -7,6 +7,8 @@
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청한 자료(2026-12-23 신청). 신청이 풀려 거절되면 건너뜀
 결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세], …]}}, 거래는 새것부터 3건까지(매매가 null이면 자료를 아직 못 읽는 단지)
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
+  rank {이름표: [건수, 최고가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
+    건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 24달 안에서 평형마다 한 건
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
 import collections, concurrent.futures as cf, json, os, re
@@ -110,6 +112,27 @@ def sizes(name, areas, ty):
     return sorted(base), to
 
 
+def ago(m):
+    """m달 전 같은 날(YYYYMMDD). 31일처럼 그 달에 없는 날이어도 숫자로 견주는 데는 문제없음"""
+    y, k = divmod(fee.NOW.year * 12 + fee.NOW.month - 1 - m, 12)
+    return int(f'{y}{k + 1:02d}{fee.NOW.day:02d}')
+
+
+def once(rs):
+    """모든 칸이 똑같은 신고는 한 건으로(같은 거래가 두 번 적힌 신고가 있음)"""
+    return list({json.dumps(r, sort_keys=True, ensure_ascii=False): r for r in rs}.values())
+
+
+def ranking(rs, base, to, sup, hide):
+    """rows()의 줄들 → rank 한 칸"""
+    count = [[sum(r[2] > ago(m) for r in rs if (r[1] > 0) == rent) for m in (1, 3, 12)] for rent in (False, True)]
+    top = {}
+    for a, kind, _, row in rs:
+        if kind == 0 and row[0] > top.get(to[a], [0])[0]:
+            top[to[a]] = row
+    return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top]]
+
+
 def day(r):
     return int(f"{int(fee.num(r.get('dealYear')))}{int(fee.num(r.get('dealMonth'))):02d}{int(fee.num(r.get('dealDay'))):02d}")
 
@@ -165,9 +188,10 @@ def main():
         ty = {k: v.get('ty') or [] for k, v in json.load(open(fee.OUT, encoding='utf-8')).items()}
     except Exception:
         ty = {}
-    names = {}
+    names, rank = {}, {}
     for name in want:
-        rs = sorted(rows(by['sale'][name], by['rent'][name]), key=lambda x: -x[2])
+        both = [once(by[k][name]) for k in ('sale', 'rent')]
+        rs = sorted(rows(*both), key=lambda x: -x[2])
         if not rs:
             print('거래 없음', name)
             continue
@@ -178,18 +202,21 @@ def main():
             box = t[to[a]][kind + 2]
             if len(box) < KEEP and row not in box:   # 같은 거래가 두 번 적힌 신고가 있음
                 box.append(row)
-        if blind and name in low and not by['sale'][name]:
+        hide = blind and name in low and not by['sale'][name]
+        if hide:
             for x in t.values():
                 x[2] = None
         names[name] = list(t.values())
-        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *(len(y or []) for y in x[2:])] for x in t.values()])
+        rank[name] = ranking(rs, base, to, sup, hide)
+        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *(len(y or []) for y in x[2:])] for x in t.values()], '똑같은 신고', [len(by[k][name]) - len(b) for k, b in zip(('sale', 'rent'), both)])
+        print('순위', json.dumps({name: rank[name]}, ensure_ascii=False))
     if len(names) < len(cur.get('names', {})) * 0.8:
         raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
-    if cur == json.loads(json.dumps({'at': today, 'from': yms[-1], 'names': names})):
+    if cur == json.loads(json.dumps({'at': today, 'from': yms[-1], 'names': names, 'rank': rank})):
         print('그대로')
         return
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in names.items()) + '\n}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in names.items()) + '\n}, "rank": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in rank.items()) + '\n}}\n')
     print('저장', len(names), '단지')
 
 
