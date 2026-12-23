@@ -5,7 +5,7 @@
 - 새 단지: fee_map.json에 한 줄만 있으면 K-apt 주소의 땅 번호로 저절로 이음. 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
   실행 기록의 '안 이은 거래' 줄에서 땅 번호와 이름을 볼 수 있음
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청해야 하는 자료. 신청 전이면 건너뛰고, 신청하면 저절로 들어옴
-결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 매매, 전세, 월세], …]}}, 거래는 새것부터 5건까지
+결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세], …]}}, 거래는 새것부터 3건까지
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -14,7 +14,7 @@ import collections, concurrent.futures as cf, json, os, re, sys
 import fee
 
 OUT = 'okjeong/deal.json'
-MONTHS, KEEP = 24, 5
+MONTHS, KEEP = 24, 3
 AREA = ('옥정동', '덕계동', '회정동', '율정동', '회암동', '고암동', '덕정동')   # '안 이은 거래' 기록에 보여 줄 법정동
 
 
@@ -144,12 +144,14 @@ def main():
             print('거래 없음', name)
             continue
         base, to = sizes(name, {r[0] for r in rs}, ty.get(name, []))
-        t = {b: [b, [], [], []] for b in base}
+        sup = {x[0]: x[1] for x in ty.get(name, [])}
+        t = {b: [round(b, 2), sup.get(b, 0), [], [], []] for b in base}
         for a, kind, _, row in rs:
-            if len(t[to[a]][kind + 1]) < KEEP:
-                t[to[a]][kind + 1].append(row)
+            box = t[to[a]][kind + 2]
+            if len(box) < KEEP and row not in box:   # 같은 거래가 두 번 적힌 신고가 있음
+                box.append(row)
         names[name] = list(t.values())
-        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *map(len, x[1:])] for x in t.values()])
+        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *map(len, x[2:])] for x in t.values()])
     if len(names) < len(cur.get('names', {})) * 0.8:
         raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
     with open(OUT, 'w', encoding='utf-8') as f:
