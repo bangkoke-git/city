@@ -1,15 +1,31 @@
 name: 실거래가 받아 오기
 on:
+  schedule:
+    - cron: '35 18,0,6,12 * * *'   # 한국 시간 03:35 · 09:35 · 15:35 · 21:35 (하루 한 번 받음. 정부 서버 연결이 안 되는 때가 있어 네 번 확인, 오늘 이미 받았으면 금방 끝남)
   push:
-    branches: [claude/project-thread-hcurcz]
+    branches: [main, claude/project-thread-hcurcz]
+    paths: ['.github/scripts/deal_map.json', '.github/scripts/deal.py', '.github/workflows/deal.yml']
+  workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency: { group: deal, cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/deal_probe.py
+      - run: python3 .github/scripts/deal.py ${{ github.event_name == 'push' && '--full' || '' }}
         env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - run: cat okjeong/deal.json || true
+        if: github.ref != 'refs/heads/main'
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add okjeong/deal.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -m '실거래가 자동 갱신'
+          git pull --rebase origin main && git push

@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""아파트 실거래가 받아 오기 (하루 한 번, GitHub Actions) → okjeong/deal.json
+자료: 국토교통부 실거래가 공개시스템, 공공데이터포털 API(아파트 매매·전월세). 인증키는 관리비와 같은 GitHub Secrets의 DATA_GO_KR_KEY.
+- 최근 24달을 모두 다시 받음(늦게 신고되거나 취소되는 거래가 있음). 취소된 거래는 뺌. 한 달이라도 못 받으면 저장하지 않고 다음 차례에.
+- 새 단지: fee_map.json에 한 줄만 있으면 K-apt 주소의 땅 번호로 저절로 이음. 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
+  실행 기록의 '안 이은 거래' 줄에서 땅 번호와 이름을 볼 수 있음
+- 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청해야 하는 자료. 신청 전이면 건너뛰고, 신청하면 저절로 들어옴
+결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 매매, 전세, 월세], …]}}, 거래는 새것부터 5건까지
+  매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
+기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
+"""
+import collections, concurrent.futures as cf, json, os, re, sys
+
+import fee
+
+OUT = 'okjeong/deal.json'
+MONTHS, KEEP = 24, 5
+AREA = ('옥정동', '덕계동', '회정동', '율정동', '회암동', '고암동', '덕정동')   # '안 이은 거래' 기록에 보여 줄 법정동
+
+
+def months():
+    y, m = fee.NOW.year, fee.NOW.month
+    for _ in range(MONTHS):
+        yield f'{y}{m:02d}'
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+
+
+def fetch(svc, ym):
+    rows, page = [], 1
+    while True:
+        b = fee.call(svc, 'get' + svc, LAWD_CD=fee.SIGUNGU, DEAL_YMD=ym, numOfRows=1000, pageNo=page)
+        got, total = fee.items(b), int(fee.num(b.get('totalCount')))
+        rows += got
+        if len(rows) >= total:
+            return rows
+        if not got:
+            raise fee.ApiError(f'{svc} {ym}: {total}건 가운데 {len(rows)}건만 받음')
+        page += 1
+
+
+def text(r, k):
+    return str(r.get(k) if r.get(k) is not None else '').strip()
+
+
+def keys(r):
+    umd = text(r, 'umdNm')
+    return f"{umd} {text(r, 'jibun')}", umd + ' ' + re.sub(r'\s', '', text(r, 'aptNm') or text(r, 'mhouseNm'))
+
+
+def lots():
+    """이름표 → 찾을 열쇠들. deal_map.json에 없는 단지는 K-apt 주소에서"""
+    here = lambda f: json.load(open(os.path.join(fee.HERE, f), encoding='utf-8'))
+    want = here('deal_map.json')
+    for name, w in here('fee_map.json').items():
+        if name in want:
+            continue
+        a = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=w[0])).get('kaptAddr') or ''
+        m = re.search(r'(\S+[동리])\s+([1-9]\d*(?:-[1-9]\d*)?)', a)
+        if m:
+            want[name] = [f'{m.group(1)} {m.group(2)}']
+        print('저절로 이음' if m else '땅 번호가 없어 못 이음(deal_map.json에 넣을 것)', name, want.get(name))
+    return want
+
+
+def sizes(name, areas, ty):
+    """평형 목록(전용면적). 관리비 창과 같은 건축물대장 평형을 쓰고, 거기 없는 면적은 1㎡ 안에서 묶어 더함. {면적: 평형}"""
+    base, to = [t[0] for t in ty if t[0] < 400], {}   # 400㎡ 넘는 값은 대장 입력 실수
+    left = []
+    for a in sorted(areas):
+        near = min(base, key=lambda b: abs(b - a), default=None)
+        if near is not None and abs(near - a) <= 1.6:   # 면적을 정수로만 적은 신고가 많음(84.98 → 84)
+            to[a] = near
+        else:
+            left.append(a)
+    group = []
+    for a in left + [None]:
+        if group and (a is None or a - group[-1] > 1):
+            for g in group:
+                to[g] = group[-1]
+            base.append(group[-1])
+            group = []
+        group.append(a)
+    return sorted(base), to
+
+
+def day(r):
+    return int(f"{int(fee.num(r.get('dealYear')))}{int(fee.num(r.get('dealMonth'))):02d}{int(fee.num(r.get('dealDay'))):02d}")
+
+
+def rows(sale, rent):
+    """(전용면적, 매매 0·전세 1·월세 2, 계약일, 저장할 줄)"""
+    for r in sale:
+        if not text(r, 'cdealType'):   # 'O' = 취소된 거래
+            yield fee.num(r.get('excluUseAr')), 0, day(r), [int(fee.num(r.get('dealAmount'))), day(r), int(fee.num(r.get('floor'))), int(text(r, 'dealingGbn') == '직거래')]
+    for r in rent:
+        dep, mon, tail = int(fee.num(r.get('deposit'))), int(fee.num(r.get('monthlyRent'))), [day(r), int(fee.num(r.get('floor'))), int(text(r, 'contractType') == '갱신')]
+        yield fee.num(r.get('excluUseAr')), 2 if mon else 1, day(r), [dep, mon, *tail] if mon else [dep, *tail]
+
+
+def main():
+    try:
+        cur = json.load(open(OUT, encoding='utf-8'))
+    except Exception:
+        cur = {}
+    today = fee.NOW.strftime('%Y%m%d')
+    if cur.get('at') == today and '--full' not in sys.argv:
+        print('오늘은 이미 받음')
+        return
+    if not fee.reachable():
+        print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
+        return
+    want, yms = lots(), list(months())
+    jobs = [(s, ym) for s in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptRent') for ym in yms]
+    for s in ('RTMSDataSvcRHTrade', 'RTMSDataSvcRHRent'):
+        try:
+            fetch(s, yms[0])
+            jobs += [(s, ym) for ym in yms]
+        except fee.ApiError as e:
+            if '오류 코드 30' not in str(e) and '오류 코드 20' not in str(e):
+                raise
+            print('연립·다세대 자료는 활용신청 전이라 건너뜀', s)
+    by, seen = {'sale': collections.defaultdict(list), 'rent': collections.defaultdict(list)}, collections.Counter()
+    index = {k: name for name, ks in want.items() for k in ks}
+    with cf.ThreadPoolExecutor(3) as ex:
+        for (s, ym), got in zip(jobs, ex.map(lambda j: fetch(*j), jobs)):
+            print(s, ym, len(got), flush=True)
+            for r in got:
+                lot, nm = keys(r)
+                name = index.get(lot) or index.get(nm)
+                if name:
+                    by['rent' if s.endswith('Rent') else 'sale'][name].append(r)
+                elif text(r, 'umdNm') in AREA:
+                    seen[lot + ' | ' + nm] += 1
+    for k, n in sorted(seen.items()):
+        print('안 이은 거래', k, n)
+    try:
+        ty = {k: v.get('ty') or [] for k, v in json.load(open(fee.OUT, encoding='utf-8')).items()}
+    except Exception:
+        ty = {}
+    names = {}
+    for name in want:
+        rs = sorted(rows(by['sale'][name], by['rent'][name]), key=lambda x: -x[2])
+        if not rs:
+            print('거래 없음', name)
+            continue
+        base, to = sizes(name, {r[0] for r in rs}, ty.get(name, []))
+        t = {b: [b, [], [], []] for b in base}
+        for a, kind, _, row in rs:
+            if len(t[to[a]][kind + 1]) < KEEP:
+                t[to[a]][kind + 1].append(row)
+        names[name] = list(t.values())
+        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *map(len, x[1:])] for x in t.values()])
+    if len(names) < len(cur.get('names', {})) * 0.8:
+        raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
+    with open(OUT, 'w', encoding='utf-8') as f:
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in names.items()) + '\n}}\n')
+    print('저장', len(names), '단지')
+
+
+if __name__ == '__main__':
+    main()
