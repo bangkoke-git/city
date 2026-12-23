@@ -1,0 +1,16 @@
+name: 단지 기본 정보 받아 오기
+on:
+  push:
+    branches: [claude/project-thread-scinmy]
+    paths: ['.github/scripts/probe.py']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/probe.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
