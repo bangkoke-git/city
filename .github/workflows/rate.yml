@@ -1,0 +1,29 @@
+name: 전세대출·예금 금리 받아 오기
+on:
+  schedule:
+    - cron: '15 1,13 * * *'   # 한국 시간 날마다 10:15 · 22:15. 새 값은 달마다 한 번 나오므로 바뀌었을 때만 저장
+  push:
+    branches: [main]
+    paths: ['.github/scripts/rate.py', '.github/workflows/rate.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: rate, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/rate.py
+        env:
+          ECOS_KEY: ${{ secrets.ECOS_KEY }}   # 한국은행 인증키(없으면 시험용 열쇠로 받음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add okjeong/rate.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -m '대출 금리 자동 갱신'
+          git pull --rebase origin main && git push
