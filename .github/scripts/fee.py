@@ -164,14 +164,14 @@ BIG = 400   # 전용면적이 이보다 큰 집은 없음
 
 
 def homes_area(u):
-    """집 하나의 (전용, 공급). 대장에 소수점이 빠진 면적(양주현대 한 채가 84.978을 84978로 적음)은 1000으로 나눔"""
+    """집 하나의 (전용, 공급). 대장에 소수점이 빠진 면적(양주현대 한 채가 84.978을 84978로, 신우아파트는 벽체·계단을 그렇게 적음)은 1000으로 나눔"""
     own = sum(a / 1000 if a > BIG and 10 <= a / 1000 <= BIG else a for a in u['own'].values())
-    return own, own + sum(u['pub'].values())
+    return own, own + sum(a / 1000 if a > BIG else a for a in u['pub'].values())
 
 
 def odd(v):
     """평형 목록이 아직 없거나 말이 안 되는 면적이 든 단지 → 다시 받음"""
-    return not v.get('ty') or any(t[0] > BIG for t in v['ty'])
+    return not v.get('ty') or any(t[0] > BIG or t[1] > t[0] * 2 for t in v['ty'])
 
 
 def types(code, v):
@@ -203,6 +203,8 @@ def types(code, v):
             groups.append([])
         groups[-1].append((own, sup))
     v['ty'] = [[round(sum(x[0] for x in g) / len(g), 2), round(sum(x[1] for x in g) / len(g), 1), len(g)] for g in groups]
+    if odd(v):
+        return f" / 대장에 말이 안 되는 공급면적이 있음({v.pop('ty')})"
     return ''
 
 
