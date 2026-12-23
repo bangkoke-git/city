@@ -152,10 +152,25 @@ LOTS = {
     'A10022729': ['1036'],   # 양주회천 15단지
     'A10022665': ['939'],    # 양주회천 10단지
     'A10022547': ['1049'],   # 회천 트루엘 시그니처
+    'A48273713': ['853', '854'],   # 범양마더빌 1·2단지(K-apt에는 한 단지)
 }
 
 # 디에트르 에듀포레는 건축물대장 API가 301·306동 집을 일부만 줌. 받은 집은 301동이 모두 84㎡, 306동이 모두 75㎡라 동 세대수(146·114)로 채움(면적 합 87,312㎡ = K-apt 87,315㎡)
 FIXED = {'A10023212': [[75.12, 99.8, 502], [84.93, 113.0, 584]]}
+
+
+BIG = 400   # 전용면적이 이보다 큰 집은 없음
+
+
+def homes_area(u):
+    """집 하나의 (전용, 공급). 대장에 소수점이 빠진 면적(양주현대 한 채가 84.978을 84978로 적음)은 1000으로 나눔"""
+    own = sum(a / 1000 if a > BIG and 10 <= a / 1000 <= BIG else a for a in u['own'].values())
+    return own, own + sum(u['pub'].values())
+
+
+def odd(v):
+    """평형 목록이 아직 없거나 말이 안 되는 면적이 든 단지 → 다시 받음"""
+    return not v.get('ty') or any(t[0] > BIG for t in v['ty'])
 
 
 def types(code, v):
@@ -167,14 +182,20 @@ def types(code, v):
         return ''
     i = item(call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
     m, b = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', i.get('kaptAddr') or ''), str(i.get('bjdCode') or '')
-    lots, units = LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else []), {}
+    lots = LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else [])
     if not lots:
         return ' / 평형 못 채움: K-apt 주소에 땅 번호가 없음(LOTS에 넣을 것)'
-    for lot in lots:
-        read_lot(units, lot, b)
-    homes = sorted((sum(u['own'].values()), sum(u['own'].values()) + sum(u['pub'].values())) for u in units.values() if u['home'])
-    if abs(len(homes) - v['hh']) > v['hh'] * 0.01:
+    for by_pk in (False, True):   # 대장에 동 이름이 없으면(양주윤중) 두 동의 같은 호수가 한 집으로 합쳐짐 → 대장 번호로 다시 나눔
+        units = {}
+        for lot in lots:
+            read_lot(units, lot, b, by_pk)
+        homes = sorted(homes_area(u) for u in units.values() if u['home'])
+        if abs(len(homes) - v['hh']) <= v['hh'] * 0.01:
+            break
+    else:
         return f" / 평형 세대수가 안 맞음(대장 {len(homes)}, K-apt {v['hh']})"
+    if homes[-1][0] > BIG:
+        return f' / 대장에 말이 안 되는 면적이 있음({homes[-1][0]}㎡)'
     groups = []
     for own, sup in homes:
         if not groups or own - groups[-1][-1][0] > 1:
@@ -184,7 +205,7 @@ def types(code, v):
     return ''
 
 
-def read_lot(units, lot, b):
+def read_lot(units, lot, b, by_pk=False):
     bun, _, ji = lot.partition('-')
     q = dict(sigunguCd=b[:5], bjdongCd=b[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100)
     n = pages = 1
@@ -192,7 +213,7 @@ def read_lot(units, lot, b):
         r = call('BldRgstHubService', 'getBrExposPubuseAreaInfo', pageNo=n, **q)
         pages, n = -(-int(num(r.get('totalCount'))) // 100), n + 1
         for x in items(r):
-            u = units.setdefault((lot, x.get('dongNm'), x.get('hoNm')), {'home': False, 'own': {}, 'pub': {}})
+            u = units.setdefault((lot, x.get('dongNm'), x.get('hoNm'), x.get('mgmBldrgstPk') if by_pk else ''), {'home': False, 'own': {}, 'pub': {}})
             what, a = str(x.get('etcPurps') or ''), num(x.get('area'))
             if x.get('exposPubuseGbCdNm') == '전유':
                 u['home'] |= bool(re.search('아파트|연립|다세대', str(x.get('mainPurpsCdNm'))))   # 상가는 뺌
@@ -239,13 +260,14 @@ def main():
                 size(code, v)
             except ApiError as e:
                 why += ' / 면적 못 받음 ' + str(e)
-        if v and v.get('hh') and not v.get('ty') and time.time() < end:
+        if v and v.get('hh') and odd(v) and time.time() < end:
+            v.pop('ty', None)   # 못 받아도 틀린 목록은 남기지 않음(창은 단지 전체 면적으로 계산)
             try:
                 why += types(code, v)
             except ApiError as e:
                 why += ' / 평형 못 받음 ' + str(e)
         return code, why
-    codes = sorted({w[0] for w in want.values()}, key=lambda c: (got.get(c) or {}).get('ym', ''))   # 오래된 것부터
+    codes = sorted({w[0] for w in want.values()}, key=lambda c: (not odd(got.get(c) or {}), (got.get(c) or {}).get('ym', '')))   # 평형이 빈 단지 먼저, 그다음 오래된 것부터
     with cf.ThreadPoolExecutor(2) as ex:
         for code, why in ex.map(one, codes):
             print(code, why, got.get(code), flush=True)
