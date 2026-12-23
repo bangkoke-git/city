@@ -144,7 +144,7 @@ def main():
         miss += 1
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
     try:
-        zs, date, zid = zones(None if any(key(n) not in old for n in pos) else cur.get('zid'))
+        zs, date, zid = zones(None if any(key(n) not in old or (key(n) in code and 'sc' not in old[key(n)]) for n in pos) else cur.get('zid'))   # 새 단지, 또는 지난번에 통학구역을 못 받아 학교가 빈 아파트가 있으면 다시 받음
         date = date or cur['zone']
     except Exception as e:
         print('통학구역 못 받음(지난 값 유지)', type(e).__name__)
