@@ -14,3 +14,5 @@ jobs:
       - run: python3 .github/scripts/probe.py
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 1 }

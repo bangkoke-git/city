@@ -1,15 +1,15 @@
-import json,os,re,sys,urllib.request
-sys.path.insert(0,'.github/scripts'); import fee
-if fee.reachable():
-    W=json.load(open('.github/scripts/fee_map.json',encoding='utf-8'))
-    for k in ['옥정센트럴파크푸르지오','양주옥정LH3단지','회천중앙역 로제비앙 그랜드센텀','양주윤중','힐스테이트 파티오포레 2단지']:
-        for op in ('getAphusBassInfoV6','getAphusDtlInfoV6'):
-            try: d=fee.item(fee.call('AptBasisInfoServiceV6',op,kaptCode=W[k][0])); print(k,op,json.dumps({a:b for a,b in d.items() if not re.search('Tel|Fax',a)},ensure_ascii=False))
-            except Exception as e: print(k,op,'ERR',e)
-else: print('api unreachable')
-try:
-    r=urllib.request.Request('https://www.data.go.kr/data/15159265/fileData.do',headers={'User-Agent':'Mozilla/5.0'})
-    s=urllib.request.urlopen(r,timeout=60).read().decode('utf-8','replace')
-    print(len(s)); [print('DL',m[:300]) for m in re.findall(r'[^\n]*(?:fileDataDown|atchFileId|contentUrl|fileDetailSn|publicDataDetailPk|uddi)[^\n]*',s)[:25]]
-    t=re.sub(r'<script.*?</script>|<style.*?</style>','',s,flags=re.S);t=re.sub(r'\s+',' ',re.sub(r'<[^>]+>',' ',t));i=t.find('파일데이터명');print(t[i:i+2500])
-except Exception as e: print('page ERR',type(e).__name__,e)
+import json,os,re,sys,urllib.request,http.cookiejar,urllib.parse,zipfile,io,struct
+UA={'User-Agent':'Mozilla/5.0','Referer':'https://www.data.go.kr/data/15159265/fileData.do'}
+o=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def g(u,d=None): return o.open(urllib.request.Request(u,data=d,headers=UA),timeout=120)
+for pk in ('15159265',):
+    s=g(f'https://www.data.go.kr/data/{pk}/fileData.do').read().decode('utf-8','replace')
+    dp=re.search(r"fn_fileDataDown\('\d+', '(uddi:[^']+)'",s).group(1)
+    q=urllib.parse.urlencode({'publicDataPk':pk,'publicDataDetailPk':dp,'atchFileId':'','fileDetailSn':'1'})
+    t=g('https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?'+q).read().decode('utf-8','replace'); print('J',t[:1500])
+    m=re.search(r'"atchFileId"\s*:\s*"([^"]+)"',t); n=re.search(r'"fileDetailSn"\s*:\s*"?(\d+)',t)
+    if not m: continue
+    r=g(f'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={m.group(1)}&fileDetailSn={n.group(1) if n else 1}')
+    b=r.read(); print(r.headers.get('Content-Disposition'),len(b),b[:4]); os.makedirs('out',exist_ok=True); open(f'out/{pk}.zip','wb').write(b)
+    if b[:2]==b'PK':
+        for i in zipfile.ZipFile(io.BytesIO(b)).infolist(): print(i.filename,i.file_size)
