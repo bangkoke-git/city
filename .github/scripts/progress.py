@@ -8,6 +8,7 @@
 - ept: 양주덕정역 에피트 (HL디앤아이한라 에피트 공정 현황 페이지의 큰 숫자 'NN%', 월별 글에 'YY년 M월 말 기준 NN.NN% 공정'이 있으면 그 소수점 숫자와 달)
 - a26: 양주회천 A26블록 (LH 청약플러스 공사진행현황에서 '회천'을 찾은 표의 A26 줄 '공정율', 표에 기준 날짜는 없음)
 - hsf: 덕계역 한신더휴 포레스트 (한신더휴 공사진척 페이지의 막대그래프. 전체 공정률은 없고 공사별 숫자만 있어서, 진행 중인 공사를 parts에 함께 적음)
+- yskj: 양주역 중흥S-클래스 (중흥건설 공사중인 현장 목록에서 '양주역세권 공동2BL' 칸의 '현장 YYYY년 MM월'과 '공정률 NN.NN%')
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -24,6 +25,7 @@ EPT_URL = 'https://brand.hldni.com/sub/views/work/work_view?aidx=1efcf22b3c2563a
 A26_URL = 'https://apply.lh.or.kr/lhapply/land/cwsttList.do?bzdtNm=%ED%9A%8C%EC%B2%9C'   # bzdtNm = 회천
 HSF_URL = 'https://www.hs-thehue.com:446/ver01/constinfo/constinfo001_view.asp?sCODE=2033500&DO=PROGRESS'
 HSF_BARS = ('가설', '토공사', '골조', '마감', '준공')   # 막대 차례(이름은 배경 그림 안에 있음)
+YSKJ_URL = 'https://www.s-class.co.kr/html/sub2/sub1.html'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -168,13 +170,27 @@ def read_hsf():
     return parts[0][1], '%s-%02d' % (d.group(1), int(d.group(2))) if d else None, {'parts': [list(q) for q in parts]}
 
 
+def read_yskj():
+    page = get(YSKJ_URL)
+    for name, body in re.findall(r'(?s)<h4>(.*?)</h4>(.*?)</dl>', page):
+        if not re.search(r'양주역세권', name):
+            continue
+        t = text(body)
+        m = re.search(r'공정률\s*(\d{1,3}(?:\.\d{1,3})?)\s*%', t)
+        if not m or not 0 <= float(m.group(1)) <= 100:
+            raise ValueError('양주역 중흥: 공정률 숫자를 못 찾음')
+        d = re.search(r'현장\s*(20\d\d)년\s*(\d{1,2})월', t)
+        return float(m.group(1)), '%s-%02d' % (d.group(1), int(d.group(2))) if d else None
+    raise ValueError('양주역 중흥: 단지 이름을 못 찾음')
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new = dict(cur)
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf), ('yskj', read_yskj)):
         try:
             p, asof, *more = fn()
             more = more[0] if more else {}
