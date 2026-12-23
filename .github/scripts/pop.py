@@ -12,7 +12,7 @@ import datetime, json, os, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT, STATE = 'okjeong/pop.json', os.path.join(HERE, 'pop_state.json')
-DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200'}
+DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200', '삼숭동': '4163010800'}
 HH, AGE = 'stdgPpltnHhStus/selectStdgPpltnHhStus', 'stdgSexdAgePpltn/selectStdgSexdAgePpltn'
 norm = lambda t: ''.join(t.split())
 
