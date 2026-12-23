@@ -185,9 +185,6 @@ def main():
         T = tongs(ym)
     except ConnectionError as e:
         print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return
-    for g in T:   # 시험용: 통별 세대수
-        if g.startswith(('덕정동', '고암동')):
-            print(g, {t: T[g][t][1] for t in sorted(T[g])})
     if sum(len(v) for v in T.values()) < 80:
         print('아직 새 달 자료가 없음'); return
     gg = old.get('gg', [])
