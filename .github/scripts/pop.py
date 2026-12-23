@@ -183,7 +183,6 @@ def main():
         print('이미 받은 달'); return
     try:
         T = tongs(ym)
-        print('시험', {g: {t: v[1] for t, v in sorted(d.items())} for g, d in T.items() if g.startswith('고읍동')}); return
     except ConnectionError as e:
         print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return
     if sum(len(v) for v in T.values()) < 80:
