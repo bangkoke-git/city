@@ -8,7 +8,7 @@
 결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세], …]}}, 거래는 새것부터 3건까지(매매가 null이면 자료를 아직 못 읽는 단지)
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
   rank {이름표: [건수, 최고가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
-    건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 24달 안에서 평형마다 한 건
+    건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 최근 1년(계약일) 안에서 평형마다 한 건
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
 import collections, concurrent.futures as cf, json, os, re
@@ -127,8 +127,8 @@ def ranking(rs, base, to, sup, hide):
     """rows()의 줄들 → rank 한 칸"""
     count = [[sum(r[2] > ago(m) for r in rs if (r[1] > 0) == rent) for m in (1, 3, 12)] for rent in (False, True)]
     top = {}
-    for a, kind, _, row in rs:
-        if kind == 0 and row[0] > top.get(to[a], [0])[0]:
+    for a, kind, d, row in rs:
+        if kind == 0 and d > ago(12) and row[0] > top.get(to[a], [0])[0]:
             top[to[a]] = row
     return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top]]
 
