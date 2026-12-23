@@ -5,7 +5,7 @@
 - 새 단지: 할 일 없음. fee_map.json에 관리비용 한 줄만 있으면 K-apt 주소의 땅 번호나 이름으로 저절로 이음(첫 거래가 나중에 신고돼도 그때 저절로 나옴). 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
   실행 기록의 '안 이은 거래' 줄에서 땅 번호와 이름을 볼 수 있음
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청한 자료(2026-12-23 신청). 신청이 풀려 거절되면 건너뜀
-결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세], …]}}, 거래는 새것부터 3건까지
+결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세], …]}}, 거래는 새것부터 3건까지(매매가 null이면 자료를 아직 못 읽는 단지)
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -143,6 +143,8 @@ def main():
             if '오류 코드 30' not in str(e) and '오류 코드 20' not in str(e):
                 raise
             print('연립·다세대 자료는 활용신청 전이라 건너뜀', s)
+    blind = 'RTMSDataSvcRHTrade' not in {s for s, _ in jobs}   # 연립·다세대 매매를 못 읽는 동안에는 '매매 없음'이라고 하면 안 됨
+    low = set()
     by, seen = {'sale': collections.defaultdict(list), 'rent': collections.defaultdict(list)}, collections.Counter()
     find = finder(want)
     with cf.ThreadPoolExecutor(3) as ex:
@@ -152,6 +154,8 @@ def main():
                 lot, nm = keys(r)
                 name = find(r)
                 if name:
+                    if 'RH' in s:
+                        low.add(name)
                     by['rent' if s.endswith('Rent') else 'sale'][name].append(r)
                 elif text(r, 'umdNm') in AREA:
                     seen[lot + ' | ' + nm] += 1
@@ -174,8 +178,11 @@ def main():
             box = t[to[a]][kind + 2]
             if len(box) < KEEP and row not in box:   # 같은 거래가 두 번 적힌 신고가 있음
                 box.append(row)
+        if blind and name in low and not by['sale'][name]:
+            for x in t.values():
+                x[2] = None
         names[name] = list(t.values())
-        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *map(len, x[2:])] for x in t.values()])
+        print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *(len(y or []) for y in x[2:])] for x in t.values()])
     if len(names) < len(cur.get('names', {})) * 0.8:
         raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
     if cur == json.loads(json.dumps({'at': today, 'from': yms[-1], 'names': names})):
