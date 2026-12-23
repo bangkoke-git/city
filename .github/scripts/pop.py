@@ -179,7 +179,7 @@ def main():
     ym = (now.replace(day=1) - datetime.timedelta(days=1)).strftime('%Y%m')
     old, state = load(OUT, {}), load(STATE, {})
     pmap, fee = load(os.path.join(HERE, 'pop_map.json'), {}), load('okjeong/fee.json', {})
-    if old.get('ym') == old.get('ageYm') == ym and all(n in old['names'] for n in pmap):
+    if old.get('ym') == old.get('ageYm') == ym and all(n in old['names'] and n in old.get('ages', {}) for n in pmap):   # 새로 적은 단지의 나이대만 못 받았을 때도 다음 차례에 다시
         print('이미 받은 달'); return
     try:
         T = tongs(ym)
