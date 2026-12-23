@@ -135,6 +135,11 @@ def save(p, d):
 def main():
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
     ym = (now.replace(day=1) - datetime.timedelta(days=1)).strftime('%Y%m')
+    if os.environ.get('GITHUB_REF_NAME', '').startswith('claude/'):   # 옛 아파트 통 번호 확인용(작업 가지에서만, 합치기 전에 뺌)
+        for k in ('덕계동', '회정동'):
+            DONG_ = {k: DONG[k]}; keep = dict(DONG); DONG.clear(); DONG.update(DONG_); T = tongs(ym); DONG.clear(); DONG.update(keep)
+            for g, v in T.items(): print(g, ' '.join(f'{t}통:{a[1]}세대' for t, a in sorted(v.items())))
+        return
     old, state = load(OUT, {}), load(STATE, {})
     pmap, fee = load(os.path.join(HERE, 'pop_map.json'), {}), load('okjeong/fee.json', {})
     if old.get('ym') == ym and all(n in old['names'] for n in pmap):
