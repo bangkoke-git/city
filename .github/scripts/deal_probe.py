@@ -1,24 +1,13 @@
-import collections, os, re, sys, urllib.parse, time
+import concurrent.futures as cf, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
 if not fee.reachable(): sys.exit('연결 안 됨')
-key = os.environ['DATA_GO_KR_KEY'].strip(); key = key if '%' in key else urllib.parse.quote(key, safe='')
-def ask(svc, ym, extra=''):
-    for n in range(5):
-        try: return fee.get(f'/1613000/{svc}/get{svc}?serviceKey={key}&LAWD_CD=41630&DEAL_YMD={ym}&numOfRows=1000&pageNo=1{extra}')
-        except Exception as e: print(type(e).__name__); time.sleep(4)
-    return 0, ''
-safe = lambda t: t.replace(key, '***')
-for svc in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptTradeDev', 'RTMSDataSvcAptRent', 'RTMSDataSvcRHTrade', 'RTMSDataSvcSilvTrade'):
-    st, t = ask(svc, '202611'); print(svc, st, len(t), safe(t[:900])); st, t = ask(svc, '202611', '&_type=json'); print(' json', st, safe(t[:300]))
-C = collections.defaultdict(collections.Counter); ar = collections.defaultdict(set)
-for svc in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptRent'):
-    for y in (2025, 2026):
-        for m in range(1, 13):
-            st, t = ask(svc, f'{y}{m:02d}'); its = re.findall(r'<item>(.*?)</item>', t, re.S)
-            tot = re.search(r'<totalCount>(\d+)', t); print(svc, y, m, st, len(its), tot and tot.group(1))
-            for i in its:
-                d = dict(re.findall(r'<(\w+)>([^<]*)</\1>', i)); k = (d.get('umdNm', '').strip(), d.get('jibun', '').strip(), d.get('aptNm', '').strip())
-                C[k][svc[14:]] += 1; ar[k].add(int(float(d.get('excluUseAr') or 0)))
-                if (d.get('cdealType') or '').strip(): C[k]['취소'] += 1
-for k in sorted(C): print('APT', k, dict(C[k]), sorted(ar[k]))
+M = json.load(open('.github/scripts/fee_map.json'))
+def one(kv):
+    try: i = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=kv[1][0])); return kv[0], i.get('kaptAddr'), i.get('kaptName'), i.get('kaptUsedate')
+    except Exception as e: return kv[0], str(e)
+with cf.ThreadPoolExecutor(2) as ex:
+    for r in ex.map(one, M.items()): print('ADDR', *r, sep=' | ')
+for svc, ym in (('RTMSDataSvcAptTrade', '202612'), ('RTMSDataSvcAptRent', '202612'), ('RTMSDataSvcAptTradeDev', '202612'), ('RTMSDataSvcRHTrade', '202612'), ('RTMSDataSvcRHRent', '202612')):
+    try: b = fee.call(svc, 'get' + svc, LAWD_CD='41630', DEAL_YMD=ym, numOfRows=300, pageNo=1); L = fee.items(b); print('ITEM', svc, b.get('totalCount'), json.dumps(L[:2], ensure_ascii=False)); print('GBN', {str(x.get('dealingGbn')) for x in L}, {str(x.get('cdealType')) for x in L}, {str(x.get('contractType')) for x in L})
+    except Exception as e: print('ITEM', svc, e)
