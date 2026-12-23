@@ -1,0 +1,15 @@
+name: 실거래가 받아 오기
+on:
+  push:
+    branches: [claude/project-thread-hcurcz]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/deal_probe.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
