@@ -194,4 +194,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except fee.ApiError as e:   # 정부 서버 오류는 자주 있음: 지난 값을 두고 다음 차례에
+        print('받다가 멈춤(지난 값 유지)', e)
