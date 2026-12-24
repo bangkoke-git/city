@@ -4,7 +4,7 @@ on:
     - cron: '25 21 * * *'   # 한국 시간 날마다 06:25. 밤사이 바뀐 실거래가·관리비·기본 정보를 페이지에 옮김
   push:
     branches: [main]
-    paths: ['okjeong/index.html', 'apt/p.css', 'apt/p.js', '.github/scripts/page.py', '.github/scripts/page_shot.js', '.github/workflows/page.yml']   # 지도를 게시하면 새 단지의 사진과 페이지를 바로 만듦
+    paths: ['okjeong/index.html', 'apt/p.css', 'apt/p.js', '.github/scripts/page.py', '.github/scripts/page_shot.js', '.github/scripts/page_live.js', '.github/scripts/page_live_check.js', '.github/workflows/page.yml']   # 지도를 게시하면 새 단지의 사진과 페이지를 바로 만듦
   workflow_dispatch:
     inputs:
       shoot: { description: '사진을 다시 찍을 단지의 짧은 이름(띄어쓰기로 나눔). 비우면 사진이 없는 곳만', default: '' }
@@ -27,6 +27,8 @@ jobs:
           npm i --no-save --prefix /tmp/pw playwright-core@1.56.1
           NODE_PATH=/tmp/pw/node_modules node .github/scripts/page_shot.js "$need"
       - run: python3 .github/scripts/page.py
+      - name: 거주 점수 검사(틀리면 저장하지 않음)
+        run: node .github/scripts/page_live_check.js
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
         run: bash .github/scripts/save.sh '단지 소개 페이지 자동 갱신' apt sitemap.xml
