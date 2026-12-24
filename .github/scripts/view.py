@@ -33,19 +33,20 @@ def get(what, **q):
         time.sleep(rest)
 
 
-def paths():
-    """통계에 있는 아파트 줄 {번호: 이름}"""
-    out, after = {}, 0
+def people(start, end):
+    """그동안 본 사람 수 {이름: 수}. 숫자가 큰 줄부터 100개씩, 이미 받은 줄을 빼고 이어서 받음
+    (통계 사이트의 줄 목록(paths)은 200개가 넘으면 이어 받을 때 몇 줄이 빠지는 버그가 있어 안 씀: 이름순으로 주면서 번호로 이어 줌)"""
+    out, seen = {}, []
     while True:
-        d = get('paths', limit=200, after=after)
-        L = d['paths'] or []
-        for p in L:
-            m = APT.fullmatch(p['path'])
-            if p['event'] and m:
-                out[p['id']] = m[1].strip()
+        d = get('stats/hits', start=start, end=end, limit=100, exclude_paths=','.join(map(str, seen)))
+        L = d['hits'] or []
+        for h in L:
+            m = APT.fullmatch(h['path'])
+            if h['event'] and m:
+                out[m[1].strip()] = out.get(m[1].strip(), 0) + h['count']
+        seen += [h['path_id'] for h in L]
         if not d['more'] or not L:
-            return out
-        after = L[-1]['id']
+            return out, len(seen)
 
 
 def main():
@@ -55,20 +56,14 @@ def main():
     end = datetime.datetime.now(datetime.timezone.utc).replace(minute=0, second=0, microsecond=0) + datetime.timedelta(hours=1)
     start = end - datetime.timedelta(days=DAYS)
     try:
-        P, N = paths(), {}
-        ids = list(P)
-        for i in range(0, len(ids), 50):
-            d = get('stats/hits', start=f'{start:%Y-%m-%dT%H:%M:%SZ}', end=f'{end:%Y-%m-%dT%H:%M:%SZ}', limit=100, include_paths=','.join(map(str, ids[i:i + 50])))
-            for h in d['hits'] or []:
-                name = P[h['path_id']]
-                N[name] = N.get(name, 0) + h['count']
+        N, lines = people(f'{start:%Y-%m-%dT%H:%M:%SZ}', f'{end:%Y-%m-%dT%H:%M:%SZ}')
     except Exception as e:
         code = getattr(e, 'code', '')
         print('못 받음(지난 순위 유지)', type(e).__name__, code, '→ 열쇠가 틀렸거나 통계 읽기 권한이 없음' if code in (401, 403) else '')
         return MISS
     L = sorted((k for k in N if N[k] >= LEAST), key=lambda k: (-N[k], k))
     new = [[k, 1 + sum(N[q] > N[k] for q in L)] for k in L]
-    print('아파트 줄', len(P), '· 순위에 든 곳', len(new))
+    print('통계 줄', lines, '· 아파트', len(N), '· 순위에 든 곳', len(new))
     try:
         old = json.load(open(OUT, encoding='utf-8'))['names']
     except FileNotFoundError:
