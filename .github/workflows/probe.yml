@@ -2,7 +2,7 @@ name: 자료 확인(시험용)
 on:
   push:
     branches: [claude/project-thread-36m6mi]
-    paths: ['.github/scripts/probe.py']
+    paths: ['.github/scripts/kid.py']
 permissions:
   contents: read
 jobs:
@@ -11,6 +11,6 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/probe.py
+      - run: python3 .github/scripts/kid.py --raw
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
