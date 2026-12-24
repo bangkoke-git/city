@@ -21,7 +21,7 @@ def call(url, env, name, read, tries=7, wait=40, **q):
     k = urllib.parse.unquote(os.environ.get(env, '')).strip(); err = ''
     if not k:
         raise No('인증키가 아직 없음')
-    u = url + '?' + urllib.parse.urlencode({**q, name: k})
+    u = url + '?' + urllib.parse.urlencode({name: k, **q})   # 인증키가 맨 앞이어야 함(어린이집 서버는 차례가 바뀌면 '필수 값 누락'이라고 답함)
     for n in range(tries):   # 정부 서버가 잠깐씩 연결이 안 되는 때가 있어 쉬었다가 다시(모두 6분쯤)
         time.sleep(n * 15)
         try:
@@ -195,17 +195,13 @@ def acad(L, A, bld):   # 공부(보습·종합·외국어)와 예체능만. 직�
 
 
 def daycare(old, bld):
-    L, why = [], []
-    for o in ({}, {'stcode': ''}):   # 설명서 예시는 빈 stcode를 함께 보냄. 어느 쪽이 되는지 몰라 차례로(양주시 전체라 답이 느릴 수 있어 오래 기다림)
-        try:
-            L = L or call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), tries=2, wait=150, arcode='41630', **o) or why.append('빈 응답') or []
-        except No as e:
-            why.append(str(e))
+    L = call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), tries=3, wait=150, arcode='41630')   # stcode는 빈 값으로도 보내면 안 됨(ERROR-100)
     if not L:
-        raise No(' / '.join(why))
+        raise No('빈 응답')
+    L = list({i.get('stcode') or i['crname']: i for i in sorted(L, key=lambda i: i.get('datastdrdt') or '')}.values())   # 같은 곳이 두 번 오면 새 줄만
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
-    L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '')]   # 쉬거나 문 닫은 곳은 뺌
+    L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '') and not (i.get('crabldt') or '').strip()]   # 쉬거나 문 닫은 곳은 뺌
     out = keep(old, bld, [(i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집', i.get('crtelno') or '', i.get('la'), i.get('lo'), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L])
     return out, TODAY
 
