@@ -158,7 +158,7 @@ def main():
         return
     want, yms = lots(), list(months())
     jobs = [(s, ym) for s in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptRent') for ym in yms]
-    for s in ('RTMSDataSvcRHTrade', 'RTMSDataSvcRHRent'):
+    for s in ('RTMSDataSvcRHTrade2', 'RTMSDataSvcRHRent'):
         try:
             fetch(s, yms[0])
             jobs += [(s, ym) for ym in yms]
@@ -166,7 +166,7 @@ def main():
             if '오류 코드 30' not in str(e) and '오류 코드 20' not in str(e):
                 raise
             print('연립·다세대 자료는 활용신청 전이라 건너뜀', s)
-    blind = 'RTMSDataSvcRHTrade' not in {s for s, _ in jobs}   # 연립·다세대 매매를 못 읽는 동안에는 '매매 없음'이라고 하면 안 됨
+    blind = 'RTMSDataSvcRHTrade2' not in {s for s, _ in jobs}   # 연립·다세대 매매를 못 읽는 동안에는 '매매 없음'이라고 하면 안 됨
     low = set()
     by, seen = {'sale': collections.defaultdict(list), 'rent': collections.defaultdict(list)}, collections.Counter()
     find = finder(want)
