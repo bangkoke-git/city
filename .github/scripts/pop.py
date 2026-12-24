@@ -12,6 +12,8 @@
 """
 import csv, datetime, http.cookiejar, io, json, math, os, re, sys, time, urllib.parse, urllib.request
 
+from steady import MISS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT, STATE = 'okjeong/pop.json', os.path.join(HERE, 'pop_state.json')
 DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200', '고읍동': '4163010900', '만송동': '4163010700', '광사동': '4163010600', '삼숭동': '4163010800'}
@@ -295,7 +297,7 @@ def main():
     try:
         T, B = tongs(ym)
     except ConnectionError as e:
-        print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return
+        print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return MISS
     if sum(len(v) for v in T.values()) < 80:
         print('아직 새 달 자료가 없음'); return
     U = {g: {**T[g], **B[g]} for g in T}
@@ -305,13 +307,13 @@ def main():
         state = {**state, 'auto': {**state.get('auto', {}), **got}}
     if got is not None:
         state['asked'] = asked({k: h for k, h in todo.items() if k not in got})
-    gg = old.get('gg', [])
+    gg, code = old.get('gg', []), 0
     try:
         A, gg = tong_ages(ym), gyeonggi(ym)
         if any(t not in A.get(g, {}) for g, ts in T.items() for t in ts):
             print('나이대 자료가 아직 다 안 올라옴, 다음 차례에 다시'); A = None
     except ConnectionError as e:
-        print('나이대 자료를 못 받음, 다음 차례에 다시:', e); A = None
+        print('나이대 자료를 못 받음, 다음 차례에 다시:', e); A, code = None, MISS
     pop, st = build(T, U, ym, old, state, pmap, fee, hh, A)
     st['asked'] = state.get('asked', [])
     pop['gg'] = gg
@@ -321,7 +323,8 @@ def main():
             pop[k] = {n: v for n, v in pop[k].items() if n in pmap or n in st['auto']}
     save(OUT, pop); save(STATE, st)
     print(ym, len(pop['names']), '단지, 나이대', len(pop['ages']), '단지')
+    return code
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

@@ -10,6 +10,8 @@
 """
 import concurrent.futures as cf, datetime, http.client, json, os, re, sys, threading, time, urllib.parse
 
+from steady import MISS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = 'okjeong/fee.json'
 KST = datetime.timezone(datetime.timedelta(hours=9))
@@ -78,8 +80,9 @@ def call(svc, op, **q):
 
 
 def reachable():
-    """GitHub 서버는 돌 때마다 주소가 달라 정부 서버에 연결이 안 되는 날이 있음 → 먼저 두드려 보고, 안 되면 조용히 끝냄(다음 차례에 다시)"""
-    for _ in range(2):
+    """GitHub 서버는 돌 때마다 주소가 달라 정부 서버에 연결이 안 되는 날이 있음 → 먼저 두드려 보고, 안 되면 바로 끝냄(steady.py가 새 컴퓨터에서 다시 받음)"""
+    for rest in (0, 5, 15, 30):   # 끊기면 점점 길게 쉬었다가 다시
+        time.sleep(rest)
         try:
             get(ROOT + 'AptListService4/getSigunguAptList4')
             return True
@@ -249,7 +252,7 @@ def read_lot(units, lot, b, by_pk=False):
 def main():
     if not reachable():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
-        return
+        return MISS
     want = json.load(open(os.path.join(HERE, 'fee_map.json'), encoding='utf-8'))
     try:   # 새 단지를 만들 때 코드를 찾는 목록(실행 기록에서 '안 이은 단지'를 보면 됨)
         for r in items(call('AptListService4', 'getSigunguAptList4', sigunguCode=SIGUNGU, numOfRows=1000, pageNo=1)):
@@ -307,7 +310,8 @@ def main():
         print('바뀜', len(new), '단지')
     else:
         print('그대로')
+    return MISS if len(down) >= 6 else 0   # 받다가 멈췄으면 나머지는 새 컴퓨터에서
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

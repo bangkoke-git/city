@@ -12,7 +12,9 @@
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
-import json, re, html, datetime, urllib.request
+import json, re, html, datetime, sys, time, urllib.request
+
+from steady import MISS
 
 OUT = 'okjeong/progress.json'
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
@@ -32,8 +34,15 @@ NOW = datetime.datetime.now(KST)
 
 def get(url, ref=None):
     rq = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9', **({'Referer': ref} if ref else {})})
-    with urllib.request.urlopen(rq, timeout=40) as r:
-        raw, ct = r.read(), r.headers.get('Content-Type', '')
+    for rest in (5, 15, 0):   # 끊기면 점점 길게 쉬었다가 다시
+        try:
+            with urllib.request.urlopen(rq, timeout=40) as r:
+                raw, ct = r.read(), r.headers.get('Content-Type', '')
+            break
+        except Exception:
+            if not rest:
+                raise
+            time.sleep(rest)
     m = re.search(r'charset=([\w-]+)', ct) or re.search(rb'charset=["\']?([\w-]+)', raw[:3000])
     enc = (m.group(1).decode() if isinstance(m.group(1), bytes) else m.group(1)) if m else 'utf-8'
     for e in (enc, 'utf-8', 'cp949'):
@@ -189,7 +198,7 @@ def main():
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
-    new = dict(cur)
+    new, code = dict(cur), 0
     for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf), ('yskj', read_yskj)):
         try:
             p, asof, *more = fn()
@@ -201,13 +210,15 @@ def main():
             print(key, 'OK', p, asof, more or '')
         except Exception as e:
             print(key, '실패(지난 값 유지):', e)
+            code = MISS
     if new != cur:
         json.dump(new, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         open(OUT, 'a').write('\n')
         print('바뀜')
     else:
         print('그대로')
+    return code
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

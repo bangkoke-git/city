@@ -11,9 +11,10 @@
     건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 최근 1년(계약일) 안에서 평형마다 한 건
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import collections, concurrent.futures as cf, json, os, re
+import collections, concurrent.futures as cf, json, os, re, sys
 
 import fee
+from steady import MISS
 
 OUT = 'okjeong/deal.json'
 MONTHS, KEEP = 24, 3
@@ -155,7 +156,7 @@ def main():
     today = fee.NOW.strftime('%Y%m%d')
     if not fee.reachable():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
-        return
+        return MISS
     want, yms = lots(), list(months())
     jobs = [(s, ym) for s in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptRent') for ym in yms]
     for s in ('RTMSDataSvcRHTrade2', 'RTMSDataSvcRHRent'):
@@ -224,6 +225,7 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
-    except fee.ApiError as e:   # 정부 서버 오류는 자주 있음: 지난 값을 두고 다음 차례에
+        sys.exit(main())
+    except fee.ApiError as e:   # 정부 서버 오류는 자주 있음: 지난 값을 두고 새 컴퓨터에서 다시
         print('받다가 멈춤(지난 값 유지)', e)
+        sys.exit(MISS)
