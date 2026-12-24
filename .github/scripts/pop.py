@@ -94,14 +94,6 @@ def gyeonggi(ym):
     raise ConnectionError('경기도 줄이 없음')
 
 
-# (시험용, 합치기 전에 지움) 새 두 동의 통마다 세대수만 찍어 보기
-if os.environ.get('GITHUB_REF_NAME', '').startswith('claude/'):
-    DONG = {k: v for k, v in DONG.items() if k in ('만송동', '광사동')}
-    for g, ts in tongs('202611').items():
-        print(g, {t: v[1] for t, v in sorted(ts.items())}, flush=True)
-    raise SystemExit
-
-
 def runs(new, longest=6):
     """새 통 가운데 번호가 이어지는 묶음 전부. 끝까지 이어진 가장 긴 묶음에는 True"""
     for g, ts in new.items():
