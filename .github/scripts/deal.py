@@ -65,14 +65,32 @@ def auto(name, code):
 
 
 def lots():
-    """이름표 → 찾을 열쇠들. deal_map.json에 없는 단지는 저절로"""
+    """이름표 → 찾을 열쇠들(deal_map.json에 없는 단지는 저절로)과, 빠짐없이 알아냈는지"""
     here = lambda f: json.load(open(os.path.join(fee.HERE, f), encoding='utf-8'))
-    want = here('deal_map.json')
+    want, path = here('deal_map.json'), os.path.join(fee.HERE, 'deal_lots.json')
+    old = here('deal_lots.json') if os.path.exists(path) else {}
+    new, ask, down = {}, fee.NOW.hour < 3, False   # 땅 번호는 거의 안 바뀌므로 이미 아는 단지는 하루 한 번만 다시 물음
     for name, w in here('fee_map.json').items():
-        if name not in want:
-            want[name] = auto(name, w[0])
-            print('저절로 이음', name, want[name])
-    return want
+        if name in want:
+            continue
+        k = f'{w[0]} {name}'
+        if (ask or k not in old) and not down:
+            try:
+                new[k] = auto(name, w[0])
+                print('저절로 이음', name, new[k])
+            except fee.ApiError as e:
+                down = True   # 정부 서버가 답을 안 하면 나머지는 적어 둔 것으로
+                print('땅 번호는 적어 둔 것으로', e)
+        if k in old:
+            new.setdefault(k, old[k])
+        if k in new:
+            want[name] = new[k]
+        else:
+            print('땅 번호를 아직 모름', name)
+    if new != old:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new.items()) + '\n}\n')
+    return want, all(n in want for n in here('fee_map.json'))
 
 
 def finder(want):
@@ -157,7 +175,7 @@ def main():
     if not fee.reachable():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
         return MISS
-    want, yms = lots(), list(months())
+    (want, ok), yms = lots(), list(months())
     jobs = [(s, ym) for s in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptRent') for ym in yms]
     for s in ('RTMSDataSvcRHTrade2', 'RTMSDataSvcRHRent'):
         try:
@@ -217,10 +235,11 @@ def main():
         raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
     if cur == json.loads(json.dumps({'at': today, 'from': yms[-1], 'names': names, 'rank': rank})):
         print('그대로')
-        return
+        return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in names.items()) + '\n}, "rank": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in rank.items()) + '\n}}\n')
     print('저장', len(names), '단지')
+    return 0 if ok else MISS
 
 
 if __name__ == '__main__':
