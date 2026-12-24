@@ -144,24 +144,26 @@ def city_file(no):
 
 
 def clubs():
-    """양주시 경로당 가운데 이름이 '덕정2통'처럼 통 번호인 것 → [(법정동, 통, 이름과 주소, 경도, 위도)]. 자리가 안 적힌 곳은 경위도 0"""
+    """양주시 경로당 → [(법정동, 통, 이름과 주소, 경도, 위도)]. 이름이 '덕정2통'처럼 통 번호가 아니면 통 0, 자리가 안 적힌 곳은 경위도 0"""
     out = []
     for no, name in CLUBS.items():
         for x in city_file(no):
             m = re.search(r'([가-힣]{2,3})(\d+)통', x[name])
-            if m and m[1] + '동' in DONG:
-                out.append((m[1] + '동', int(m[2]), norm(x[name] + x['도로명주소']), float(x['경도'] or 0), float(x['위도'] or 0)))
+            dong, t = (m[1] + '동', int(m[2])) if m else ('', 0)
+            if not m or dong in DONG:
+                out.append((dong, t, norm(x[name] + x['도로명주소']), float(x['경도'] or 0), float(x['위도'] or 0)))
     return out
 
 
 def hints(n, at, C):
-    """단지 n(자리 at)의 통일 것 같은 {(법정동, 통)}과 근거('이름', 자리가 안 적혀 이름만 본 '이름만', '자리'). 주소에 단지 이름이 적힌 경로당(600m 안)이 먼저, 없으면 가장 가까운 경로당(130m 안)"""
+    """단지 n(자리 at)의 통일 것 같은 {(법정동, 통)}과 근거('이름', 자리가 안 적혀 이름만 본 '이름만', '자리'). 주소에 단지 이름이 적힌 경로당(600m 안)이 먼저, 없으면 가장 가까운 경로당(130m 안).
+    통 번호 없는 자기 경로당이 따로 있으면 그 통은 알 수 없으니 빈 묶음"""
     w = n.split()
     words = [k for k in (''.join(w[i:]) for i in range(len(w))) if len(k) > 4 or len(k) == 4 and not k[0].isdigit()]
     far = lambda c: math.hypot((c[3] - at[0]) * 88200, (c[4] - at[1]) * 111000)
     named = [c for c in C if any(k in c[2] for k in words) and (not c[3] or far(c) < 600)]
     near = min(C, key=far)
-    return {c[:2] for c in named or [near] if named or far(near) < 130}, '자리' if not named else '이름' if all(c[3] for c in named) else '이름만'
+    return {c[:2] for c in named or [near] if c[1] and (named or far(c) < 130)}, '자리' if not named else '이름' if all(c[3] for c in named) else '이름만'
 
 
 def old_homes(homes, C, pos, M, used):
