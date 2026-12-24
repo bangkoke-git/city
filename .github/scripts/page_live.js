@@ -10,7 +10,7 @@
   const make = fetch => {
     const FAKE = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined : FAKE, set: () => true, apply: () => FAKE, construct: () => FAKE });
     const none = () => {}, key = t => t.replace(/\s+/g, '').toLowerCase();
-    const window = { __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: none };
+    const window = { __stn: /*@STN*/{}/*@STN_E*/, __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: none };
     ((window, document, fetch, addEventListener, dispatchEvent, requestAnimationFrame, matchMedia, localStorage, location) => {
 /*@CODE*/
     })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE);

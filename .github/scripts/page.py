@@ -81,7 +81,8 @@ def live():
     t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page_live.js'), encoding='utf-8').read()
     t = re.sub(r'^/\*.*?\*/\n', '/* 저절로 만든 파일(.github/scripts/page.py). 고치려면 page_live.js를 고칠 것 */\n', t, count=1, flags=re.S)
     apt = json.dumps(table(s, r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+'), ensure_ascii=False, separators=(',', ':'))
-    return t.replace('/*@APT*/[]/*@APT_E*/', apt).replace('/*@CODE*/', '\n'.join(code))
+    stn = re.search(r'window\.__stn\s*=\s*(\{[^}]*\})', s)[1]   # 7호선 두 역 이름
+    return t.replace('/*@STN*/{}/*@STN_E*/', stn).replace('/*@APT*/[]/*@APT_E*/', apt).replace('/*@CODE*/', '\n'.join(code))
 
 
 def photo(slug):
