@@ -14,3 +14,4 @@ jobs:
       - run: python3 .github/scripts/kid.py --raw --neis
         env:
           NEIS_KEY: ${{ secrets.NEIS_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}

@@ -118,10 +118,38 @@ def neis():   # 양주시에 등록된 학원·교습소(개원한 곳만). 주�
         if not T:
             raise No('응답 ' + str(J.get('RESULT', {}).get('CODE')))
         return T[1]['row']
-    L = [i for n in (1, 2) for i in ([] if n == 2 and len(P) < 1000 else (P := call('https://open.neis.go.kr/hub/acaInsTiInfo', 'NEIS_KEY', 'KEY', read, Type='json', pIndex=n, pSize=1000, ATPT_OFCDC_SC_CODE='J10', ADMST_ZONE_NM='양주시')))]
+    L = []
+    for n in range(1, 5):
+        P = call('https://open.neis.go.kr/hub/acaInsTiInfo', 'NEIS_KEY', 'KEY', read, Type='json', pIndex=n, pSize=1000, ATPT_OFCDC_SC_CODE='J10', ADMST_ZONE_NM='양주시'); L += P
+        if len(P) < 1000:
+            break
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0])); print(json.dumps([[i.get(k) for k in ('ACA_NM', 'ACA_INSTI_SC_NM', 'REG_STTUS_NM', 'REALM_SC_NM', 'LE_ORD_NM', 'LE_CRSE_NM', 'FA_RDNMA', 'FA_RDNDA')] for i in L], ensure_ascii=False))
     return L
+
+
+ROAD = re.compile(r'(\S*(?:로|길))\s*(\d+(?:-\d+)?)')
+road = lambda t: (lambda m: m.group(1) + ' ' + m.group(2) if m else '')(ROAD.search(re.sub(r'^경기도 양주시\s*|\S+[읍면]\s+', '', t or '')))
+
+
+def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도, 경도]}. 자리가 없는 자료(학원·돌봄센터)의 주소를 지도 자리로 바꿀 때 씀
+    def read(b):
+        J = json.loads(b); h = J.get('header', {})
+        if h.get('resultCode') not in ('00', '03'):
+            raise No('응답 ' + str(h.get('resultCode')))
+        return J.get('body', {}).get('items', [])
+    A = {}
+    for n in range(1, 30):
+        P = call('https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong', 'DATA_GO_KR_KEY', 'serviceKey', read, divId='signguCd', key='41630', numOfRows=1000, pageNo=n, type='json')
+        for i in P:
+            if i.get('lat') and i.get('lon'):
+                A.setdefault(road(i.get('rdnmAdr')), []).append((float(i['lat']), float(i['lon'])))
+        if len(P) < 1000:
+            break
+    A.pop('', None); A = {k: [round(sorted(q[j] for q in v)[len(v) // 2], 6) for j in (0, 1)] for k, v in A.items()}
+    if '--raw' in sys.argv:
+        print('쪽', n, '주소', len(A)); print(json.dumps(A, ensure_ascii=False))
+    return A
 
 
 def daycare(old, bld):
@@ -135,7 +163,12 @@ def daycare(old, bld):
 
 if __name__ == '__main__':
     if '--neis' in sys.argv:
-        neis(); sys.exit()
+        for f in (neis, stores):
+            try:
+                f()
+            except No as e:
+                print(f.__name__, e)
+        sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
     D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': []}); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]
     for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집')):
