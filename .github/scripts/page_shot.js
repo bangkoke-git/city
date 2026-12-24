@@ -1,0 +1,30 @@
+// 단지 소개 페이지에 쓸 3D 사진 찍기 (page.yml이 새 단지에만 부름): node page_shot.js '{"prugio":0,"hca3":1}'   값 1 = 예정지(위에서 바로 내려다봄)
+// 저장소의 지도(okjeong/)를 그대로 띄워 단지마다 한 장 → apt/img/<짧은 이름>.<날짜>.jpg(1200x630) + .s.jpg(480x252). 통계 서버 등 바깥 주소는 three.js 말고 모두 막음
+// 필요: playwright-core와 크롬. CHROME=실행 파일(없으면 깔려 있는 크롬), THREE=three.min.js 파일(없으면 cdnjs에서 받음)
+const { chromium } = require('playwright-core'), fs = require('fs'), path = require('path'), http = require('http');
+const ROOT = 'okjeong', OUT = 'apt/img', JOB = Object.entries(JSON.parse(process.argv[2])), DAY = new Date(Date.now() + 324e5).toISOString().slice(0, 10).replace(/-/g, '');
+const TYPE = { '.html': 'text/html', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
+(async () => {
+  if (!JOB.length) return; fs.mkdirSync(OUT, { recursive: true });
+  const srv = http.createServer((q, r) => { const f = decodeURIComponent(q.url.split(/[?#]/)[0]); fs.readFile(path.join(ROOT, f), (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(b); }); }).listen(0, '127.0.0.1');
+  await new Promise(r => srv.once('listening', r)); const U = `http://127.0.0.1:${srv.address().port}/`;
+  let bad = 0; for (let at = 0; at < JOB.length; at += 12) {   // 여러 곳을 돌면 메모리가 계속 늘어 12곳마다 브라우저를 새로 엶(한 번에 45곳이면 10GB 넘음)
+  const part = JOB.slice(at, at + 12);
+  const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
+  const p = await (await b.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })).newPage(); p.on('pageerror', e => { bad++; console.log('페이지 오류', e.message.slice(0, 200)); });
+  await p.route('**/*', r => { const u = r.request().url(); if (u.startsWith(U)) return r.continue(); if (!u.endsWith('/three.min.js')) return r.abort(); return process.env.THREE ? r.fulfill({ body: fs.readFileSync(process.env.THREE), contentType: 'text/javascript' }) : r.continue(); });
+  await p.addInitScript(() => { window.__noLoop = true; });
+  await p.goto(U + 'index.html', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__sim && window.__sim.ready, null, { timeout: 120000 }); await p.evaluate(() => window.__sim.ready());
+  for (const [s, plan] of part) {
+    if (!await p.evaluate(([s, plan]) => { const a = window.__apt.list.find(a => a[1] === s); if (!a) return false;
+      const V = plan ? [0.58, 0, 1] : a[5] ? [0.85, 0.5, 1.25] : a[6] && Math.max(a[6][0], a[6][1]) <= 75 ? [0.65, 0.5, 1.15] : [0.95, 0.5, 0.95];   // [기울기, 방향, 거리 배수] 예정지 / 공사장 / 작은 단지(앞 건물에 가리지 않게 더 위에서) / 보통
+      const v = window.__apt.view(a); window.__sim.view(v.tx, v.tz, v.dist * V[2], V[0], V[1]); return true; }, [s, plan])) { console.log(s, '지도에 없음'); bad++; continue; }
+    let ok = false; for (let i = 0; i < 600 && !(ok && i > 8); i++) { ok = await p.evaluate(() => { for (let q = 0; q < 6; q++) window.__sim.tick(0.03); return window.__region.idle(); }); await p.waitForTimeout(20); }
+    if (!ok) { console.log(s, '다 지어지지 않아 건너뜀'); bad++; continue; }
+    const d = await p.evaluate(() => { window.__sim.render(); const c = document.querySelector('#c'); return [[1200, 630, 0.8], [480, 252, 0.72]].map(([w, h, q]) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); return k.toDataURL('image/jpeg', q).split(',')[1]; }); });
+    for (const f of fs.readdirSync(OUT)) if (new RegExp(`^${s}\\.\\d+\\.(s\\.)?jpg$`).test(f)) fs.unlinkSync(path.join(OUT, f));
+    d.forEach((x, i) => fs.writeFileSync(`${OUT}/${s}.${DAY}${i ? '.s' : ''}.jpg`, Buffer.from(x, 'base64'))); console.log(s, 'ok');
+  }
+  await b.close(); }
+  srv.close(); console.log('사진', JOB.length, '곳, 문제', bad);
+})().catch(e => { console.error(e); process.exit(1); });
