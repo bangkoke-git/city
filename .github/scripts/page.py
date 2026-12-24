@@ -3,6 +3,7 @@
 자료: 지도의 바로가기 표와 이름 검색 목록(okjeong/index.html), info.json·deal.json·fee.json·pop.json. 새로 받는 것은 없음.
 - 새 단지: 할 일 없음. 지도에 올라가면 page.yml이 3D 사진을 찍고(page_shot.js) 페이지를 만듦. 시세·관리비가 나중에 들어오면 다음 날 저절로 붙음
 - python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
+- 거주 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
 - 날짜만 바뀐 페이지는 7일 동안 다시 쓰지 않음(저장소가 날마다 백여 개씩 바뀌지 않게)
 - 사진을 다시 찍으면 파일 이름의 날짜가 바뀜(카카오톡·네이버가 옛 사진을 기억하기 때문)
 """
@@ -65,6 +66,22 @@ def places():
         al = [t for t in alias.get(a[0], []) if key(t) != key(a[0])]
         out.append({'name': a[0], 'slug': a[1], 'x': a[2], 'z': a[3], 'site': bool(a[5]), 'plan': '예정' in a[0], 'area': area(a[2], a[3]), 'dong': D.get(key(a[0]), ''), 'alias': [t for i, t in enumerate(al) if key(t) not in map(key, al[:i])]})
     return out
+
+
+def live():
+    """지도의 점수 코드를 그대로 떼어 apt/live.js로. 못 찾으면 멈춤(옛 계산식으로 지도와 다른 점수가 나오는 일 없게)"""
+    s = open('okjeong/index.html', encoding='utf-8').read()
+    S, code = re.findall(r'<script>(.*?)</script>', s, re.S), []
+    for k in ('__sch', '__find', '__rank', '__kid', '__live'):   # 차례 = 뒤엣것이 앞엣것을 씀
+        hit = [t for t in S if re.search(rf'window\.{k}\s*=[^=]', t)]
+        if len(hit) != 1:
+            raise SystemExit(f'지도에서 {k} 코드를 하나로 못 찾음: {len(hit)}개')
+        if hit[0] not in code:
+            code.append(hit[0])
+    t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page_live.js'), encoding='utf-8').read()
+    t = re.sub(r'^/\*.*?\*/\n', '/* 저절로 만든 파일(.github/scripts/page.py). 고치려면 page_live.js를 고칠 것 */\n', t, count=1, flags=re.S)
+    apt = json.dumps(table(s, r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+'), ensure_ascii=False, separators=(',', ':'))
+    return t.replace('/*@APT*/[]/*@APT_E*/', apt).replace('/*@CODE*/', '\n'.join(code))
 
 
 def photo(slug):
@@ -150,7 +167,7 @@ def shell(title, desc, url, img, alt, body, ld=''):
 <link rel="icon" href="{up}../okjeong/icon-192.png">
 <link rel="stylesheet" href="{up}p.css?{v('p.css')}">
 <script defer src="{up}p.js?{v('p.js')}"></script>
-{ld}</head>
+{f'<script defer src="{up}live.js?{v("live.js")}"></script>' + chr(10) if 'id="lv"' in body else ''}{ld}</head>
 <body>
 {body}
 </body>
@@ -179,6 +196,7 @@ def page(p, L, I, F, P, D):
 '''
     if R:
         body += '<section><h2>기본 정보</h2>\n<dl>' + ''.join(f'<div><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
+    body += f'<section id="lv" data-n="{esc(name)}"{" hidden" if pre else ""}><h2>거주 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐
     if pre:
         body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T:
@@ -244,6 +262,7 @@ def main():
     if no:
         print('사진이 없어 이번에 뺀 곳:', no)
     L = [p for p in L if photo(p['slug'])]
+    save(f'{OUT}/live.js', live())
     new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D))}
     top = save(f'{OUT}/index.html', listing(L, I, F))
     old = dict(re.findall(r'<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>', open('sitemap.xml', encoding='utf-8').read())) if os.path.exists('sitemap.xml') else {}
