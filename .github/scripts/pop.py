@@ -15,7 +15,7 @@ import csv, datetime, http.cookiejar, io, json, math, os, re, sys, time, urllib.
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT, STATE = 'okjeong/pop.json', os.path.join(HERE, 'pop_state.json')
 DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200', '고읍동': '4163010900', '만송동': '4163010700', '광사동': '4163010600', '삼숭동': '4163010800'}
-CLUBS = '15161828'   # 공공데이터포털 '경기도 양주시_경로당 정보 현황' 파일 번호
+CLUBS = {'15161828': '경로당명', '15160676': '쉼터명칭'}   # 공공데이터포털 '경기도 양주시_경로당 정보 현황', '경기도 양주시_무더위쉼터 정보'의 파일 번호와 이름 칸
 HH, AGE = 'stdgPpltnHhStus/selectStdgPpltnHhStus', 'stdgSexdAgePpltn/selectStdgSexdAgePpltn'
 norm = lambda t: ''.join(t.split())
 
@@ -127,24 +127,30 @@ def match(T, new, homes):
     return found
 
 
-def clubs():
-    """양주시 경로당 가운데 이름이 '덕정2통'처럼 통 번호인 것 → [(법정동, 통, 이름과 주소, 경도, 위도)]. 자리가 안 적힌 곳은 경위도 0"""
-    ua = {'User-Agent': 'Mozilla/5.0', 'Referer': f'https://www.data.go.kr/data/{CLUBS}/fileData.do'}
+def city_file(no):
+    """공공데이터포털에 올라온 CSV 파일 하나를 줄 목록으로"""
+    ua = {'User-Agent': 'Mozilla/5.0', 'Referer': f'https://www.data.go.kr/data/{no}/fileData.do'}
     o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=60).read()
-    pk = re.search(rf"fn_fileDataDown\('{CLUBS}', '(uddi:[^']+)'", get(ua['Referer']).decode()).group(1)
-    q = urllib.parse.urlencode(dict(publicDataPk=CLUBS, publicDataDetailPk=pk, atchFileId='', fileDetailSn=1))
+    pk = re.search(rf"fn_fileDataDown\('{no}', '(uddi:[^']+)'", get(ua['Referer']).decode()).group(1)
+    q = urllib.parse.urlencode(dict(publicDataPk=no, publicDataDetailPk=pk, atchFileId='', fileDetailSn=1))
     f = re.search(r'"atchFileId"\s*:\s*"([^"]+)"', get('https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?' + q).decode()).group(1)
     b = get(f'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={f}&fileDetailSn=1')
     try:
         t = b.decode('utf-8-sig')
     except UnicodeDecodeError:
         t = b.decode('cp949')
+    return list(csv.DictReader(io.StringIO(t)))
+
+
+def clubs():
+    """양주시 경로당 가운데 이름이 '덕정2통'처럼 통 번호인 것 → [(법정동, 통, 이름과 주소, 경도, 위도)]. 자리가 안 적힌 곳은 경위도 0"""
     out = []
-    for x in csv.DictReader(io.StringIO(t)):
-        m = re.search(r'([가-힣]{2,3})(\d+)통', x['경로당명'])
-        if m and m[1] + '동' in DONG:
-            out.append((m[1] + '동', int(m[2]), norm(x['경로당명'] + x['도로명주소']), float(x['경도'] or 0), float(x['위도'] or 0)))
+    for no, name in CLUBS.items():
+        for x in city_file(no):
+            m = re.search(r'([가-힣]{2,3})(\d+)통', x[name])
+            if m and m[1] + '동' in DONG:
+                out.append((m[1] + '동', int(m[2]), norm(x[name] + x['도로명주소']), float(x['경도'] or 0), float(x['위도'] or 0)))
     return out
 
 
@@ -171,13 +177,18 @@ def old_homes(homes, C, pos, M, used):
             for g in M[0]:
                 if not g.startswith(dong + ' ') or any(t not in M[0][g] or (g, t) in used for t in ts):
                     continue
-                off = {t: abs(a[1] - hh) for t, a in M[0][g].items() if isinstance(t, int) and (g, t) not in used}
-                own = [ts] if fits(g, ts) and (why != '이름만' or off[ts[0]] == min(off.values())) else []   # 목록의 통 번호가 옛것인 곳이 있어, 이름만 봤으면 세대수가 가장 가까운 통일 때만
-                for t in () if own or why == '이름만' else ts:   # 통에 옆집이 섞였으면 번호가 이어지는 반 묶음으로
-                    b = sorted(int(k.split('-')[1]) for k in M[0][g] if str(k).startswith(f'{t}-'))
-                    runs = [[f'{t}-{k}' for k in b[i:j]] for i in range(len(b)) for j in range(i + 1, len(b) + 1)]
-                    own += [ks for ks in runs if fits(g, ks)]
-                hit += [[g, *ks] for ks in own or ([ts] if why == '이름' and fits(g, ts, 1.6) else [])]
+                free = {t: abs(a[1] - hh) for t, a in M[0][g].items() if isinstance(t, int) and (g, t) not in used}
+                if fits(g, ts) and (why != '이름만' or free[ts[0]] == min(free.values())):   # 자리를 모르면 세대수가 가장 가까운 통일 때만
+                    hit.append([g, *ts])
+                elif why == '이름만' or any(t not in ts and fits(g, [t]) for t in free):   # 목록의 통 번호가 옛것인 동네(광사동)가 있어, 딱 맞는 다른 통이 있으면 잇지 않음
+                    continue
+                else:   # 통에 옆집이 섞였으면 번호가 이어지는 반 묶음으로, 그것도 없으면 통째로(인구는 '약')
+                    own = []
+                    for t in ts:
+                        b = sorted(int(k.split('-')[1]) for k in M[0][g] if str(k).startswith(f'{t}-'))
+                        runs = [[f'{t}-{k}' for k in b[i:j]] for i in range(len(b)) for j in range(i + 1, len(b) + 1)]
+                        own += [ks for ks in runs if fits(g, ks)]
+                    hit += [[g, *ks] for ks in own or ([ts] if why == '이름' and fits(g, ts, 1.6) else [])]
         if len(hit) == 1:
             found[n] = hit[0]
         if tips:
