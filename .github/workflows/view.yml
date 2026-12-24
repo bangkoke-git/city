@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '5 0,6,12,18 * * *'   # 한국 시간 날마다 09:05 · 15:05 · 21:05 · 03:05. 순위가 바뀌었을 때만 저장
   push:
-    branches: [main, claude/project-thread-cvmdr1]
+    branches: [main]
     paths: ['.github/scripts/view.py', '.github/workflows/view.yml']
   workflow_dispatch:
     inputs:
@@ -24,7 +24,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
           GOATCOUNTER_KEY: ${{ secrets.GOATCOUNTER_KEY }}   # 방문 통계 열쇠(통계 읽기 권한만, GitHub 비밀값에만 있음). 없으면 건너뜀
-      - run: cat okjeong/view.json   # 시험
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
         run: bash .github/scripts/save.sh '많이 본 아파트 순위 자동 갱신' okjeong/view.json .github/miss
