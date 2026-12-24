@@ -9,6 +9,7 @@
 - a26: 양주회천 A26블록 (LH 청약플러스 공사진행현황에서 '회천'을 찾은 표의 A26 줄 '공정율', 표에 기준 날짜는 없음)
 - hsf: 덕계역 한신더휴 포레스트 (한신더휴 공사진척 페이지의 막대그래프. 전체 공정률은 없고 공사별 숫자만 있어서, 진행 중인 공사를 parts에 함께 적음)
 - yskj: 양주역 중흥S-클래스 (중흥건설 공사중인 현장 목록에서 '양주역세권 공동2BL' 칸의 '현장 YYYY년 MM월'과 '공정률 NN.NN%')
+- gtx: 수도권 광역급행철도 C노선 (국가철도공단 건설사업 목록에서 이름에 'C노선'이 든 칸의 '공정률('YY.M월 기준)'과 '사업기간'. 목록 차례가 바뀔 수 있어 이름으로 찾음)
 (7호선 옥정~포천 1공구 공정현황 게시판은 자동 접속 차단(자바스크립트 확인 화면)이 있어 읽지 않음 — 지도 버튼은 링크만)
 읽기에 실패하면 그 항목은 지난 값을 그대로 둠. 값이 없으면 지도 버튼은 숫자 없이 보임.
 """
@@ -28,6 +29,7 @@ A26_URL = 'https://apply.lh.or.kr/lhapply/land/cwsttList.do?bzdtNm=%ED%9A%8C%EC%
 HSF_URL = 'https://www.hs-thehue.com:446/ver01/constinfo/constinfo001_view.asp?sCODE=2033500&DO=PROGRESS'
 HSF_BARS = ('가설', '토공사', '골조', '마감', '준공')   # 막대 차례(이름은 배경 그림 안에 있음)
 YSKJ_URL = 'https://www.s-class.co.kr/html/sub2/sub1.html'
+GTX_URL = 'https://www.kr.or.kr/sub/info.do?m=05010402'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 
@@ -193,13 +195,30 @@ def read_yskj():
     raise ValueError('양주역 중흥: 단지 이름을 못 찾음')
 
 
+def read_gtx():
+    for li in re.split(r'<li class="news"', get(GTX_URL))[1:]:
+        if not re.search(r'광역급행철도\s*C\s*노선', text((re.search(r'(?s)<span class="title">(.*?)</span>', li) or [li, ''])[1])):
+            continue
+        rows = [(text(a), text(b).strip()) for a, b in re.findall(r'(?s)<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>', li)]
+        k, val = next(((a, b) for a, b in rows if '공정률' in a), ('', ''))
+        m = re.match(r'(\d{1,3}(?:\.\d{1,2})?)\s*%', val)
+        if not m or float(m.group(1)) > 100:
+            raise ValueError('GTX-C: 공정률 숫자를 못 찾음')
+        d = re.search(r'(?:20)?(\d\d)\s*[.년]\s*(\d{1,2})\s*월?', k)
+        if not d or not 1 <= int(d.group(2)) <= 12:
+            raise ValueError('GTX-C: 기준 달을 못 찾음')
+        term = next((b for a, b in rows if '사업기간' in a.replace(' ', '')), '')
+        return float(m.group(1)), '20%s-%02d' % (d.group(1), int(d.group(2))), {'term': term} if term else {}
+    raise ValueError('GTX-C: 사업 이름을 못 찾음')
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
     new, code = dict(cur), 0
-    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf), ('yskj', read_yskj)):
+    for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf), ('yskj', read_yskj), ('gtx', read_gtx)):
         try:
             p, asof, *more = fn()
             more = more[0] if more else {}
