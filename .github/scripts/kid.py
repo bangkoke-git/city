@@ -16,8 +16,8 @@ class No(Exception):
     pass
 
 
-def call(url, key, name, read, **q):
-    k = urllib.parse.unquote(os.environ.get(key, '')).strip(); err = ''
+def call(url, env, name, read, **q):
+    k = urllib.parse.unquote(os.environ.get(env, '')).strip(); err = ''
     if not k:
         raise No('인증키가 아직 없음')
     u = url + '?' + urllib.parse.urlencode({**q, name: k})
@@ -162,8 +162,8 @@ def daycare(old, bld):
 
 
 if __name__ == '__main__':
-    if '--neis' in sys.argv:
-        for f in (neis, stores):
+    if '--neis' in sys.argv or '--stores' in sys.argv:
+        for f in [neis] * ('--neis' in sys.argv) + [stores] * ('--stores' in sys.argv):
             try:
                 f()
             except No as e:
