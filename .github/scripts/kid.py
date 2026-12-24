@@ -6,7 +6,7 @@ kid.json = {at: {h·k·c·d: 언제 자료인지},
 x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph], 지도에 없는 건물이면 0.
 병원 건물은 kid_bld.json(지도에 지어진 상가)에서 찾음. 유치원·어린이집은 이름이 같으면 앞 자료의 자리를 그대로 씀(단지 안 건물까지 맞춰 둔 것).
 병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY), 학원 = 나이스(NEIS_KEY, 주소만 있어서 자리는 소상공인 상가 자료 DATA_GO_KR_KEY로 찾음). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
-import datetime, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import collections, datetime, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
 PED = re.compile('소아|아동|어린이|키즈'); TODAY = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime('%Y%m%d')
@@ -42,7 +42,7 @@ def rows(tag, code=None, ok='00'):
         t = ET.fromstring(b)
         if code and t.findtext('.//' + code) != ok:
             raise No('응답 ' + str(t.findtext('.//' + code)))
-        L = [{c.tag: (c.text or '').strip() for c in i} for i in t.iter(tag)]
+        L = [{(c.tag.lower() if tag == 'item' and not code else c.tag): (c.text or '').strip() for c in i} for i in t.iter(tag)]
         if not L:   # 비었으면 서버가 보낸 안내 글을 보임(인증키는 가림)
             m = ' '.join(x.strip() for x in t.itertext() if x.strip())[:200]
             for e in ('DATA_GO_KR_KEY', 'CHILDCARE_KEY'):
@@ -108,7 +108,7 @@ def keep(old, bld, L):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현�
     return sorted(out, key=lambda r: r[0])
 
 
-num = lambda v: int(v) if str(v).strip().isdigit() else None
+num = lambda v: int(float(v)) if re.fullmatch(r'\d+(\.0+)?', str(v or '').strip()) else None
 
 
 def kinder(old, bld):
@@ -201,8 +201,11 @@ def daycare(old, bld):
     L = list({i.get('stcode') or i['crname']: i for i in sorted(L, key=lambda i: i.get('datastdrdt') or '')}.values())   # 같은 곳이 두 번 오면 새 줄만
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
-    L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '') and not (i.get('crabldt') or '').strip()]   # 쉬거나 문 닫은 곳은 뺌
-    out = keep(old, bld, [(i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집', i.get('crtelno') or '', i.get('la'), i.get('lo'), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L])
+    see = lambda k: dict(collections.Counter(str(i.get(k) or '')[:12] for i in L).most_common(4))
+    print(f'  받은 줄 {len(L)}', {k: see(k) for k in ('crstatusname', 'crabldt', 'crtypename')}, [(i.get('la'), i.get('lo')) for i in L[:2]])
+    day = lambda v: re.sub(r'\D', '', v or '')
+    L = [i for i in L if not re.search('폐지|휴지', i.get('crstatusname') or '') and not '19000101' < day(i.get('crabldt')) <= TODAY]   # 쉬거나 문 닫은 곳은 뺌
+    out = keep(old, bld, [(i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집', i.get('crtelno') or '', *sorted((i.get('la') or '', i.get('lo') or ''), key=lambda v: v.startswith('12')), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L])
     return out, TODAY
 
 
