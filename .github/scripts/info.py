@@ -10,13 +10,13 @@
 import concurrent.futures as cf, datetime, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
-import shapefile
 
 OUT = 'okjeong/info.json'
 STATIONS = {'양주역': (127.0448, 37.7742), '덕계역': (127.0565, 37.8186), '덕정역': (127.0613, 37.8432)}   # 지금 열차가 서는 역만. 새 역이 문을 열면 한 줄
 SKIP = re.compile(r'역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|^회천중앙역 공사장$')   # 아파트가 아닌 이름표
 EDGE = {'힐스테이트 파티오포레 1단지', '힐스테이트 파티오포레 2단지', '힐스테이트 파티오포레 6단지', '라피아노 스위첸 양주옥정 1단지', '라피아노 스위첸 양주옥정 2단지', '범양마더빌 2단지'}   # 동이 통학구역 경계에서 20m 안(2026-12-23 동마다 재 봄)
 num = fee.num
+UNITS = {'A10021987': 420}   # 덕정 한국아파트: K-apt에는 1~4동(216세대)만 적혀 있음. 건축물대장의 8개 동을 더한 값(2026-12-24)
 NEAR = {'제일풍경채 옥정': '옥빛초등학교'}   # 통학구역 자료에 없는 단지에 적을 가까운 학교(2026-12-23 사용자). 공식 자료가 생기면 저절로 그쪽을 씀
 
 
@@ -43,7 +43,7 @@ def kapt(code):
     except fee.ApiError as e:   # 자세한 정보만 없는 단지가 있음
         print(code, '자세한 정보 못 받음', e)
         d = {}
-    n, v, ok = int(num(b.get('hoCnt'))), {}, bool(d)
+    n, v, ok = UNITS.get(code) or int(num(b.get('hoCnt'))), {}, bool(d)
     if not n:
         return v, ok
     v['n'] = n
@@ -69,6 +69,7 @@ def kapt(code):
 
 def zones(have):
     """[(학교들, 도형 고리들)], 기준일, 파일 번호. have와 파일 번호가 같으면 받지 않고 None. 좌표는 파일 그대로(중부원점 TM, m)"""
+    import shapefile   # pop.py도 이 파일의 places()를 쓰므로 여기서만 부름
     ua = {'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.data.go.kr/data/15159265/fileData.do'}
     o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=120).read()
