@@ -14,6 +14,7 @@ OUT, APT = 'okjeong/view.json', re.compile(r'아파트 / ([^/]+)')   # '아파�
 URL = os.environ.get('GOATCOUNTER_URL') or 'https://sidoheba.goatcounter.com'
 KEY = os.environ.get('GOATCOUNTER_KEY', '').strip()
 DAYS, LEAST = 7, 5
+OLD = {'양주회천 A26 공사장': '양주회천 A26'}   # 바꾼 이름: 옛 이름으로 쌓인 줄도 새 이름에 더함(2026-12-24)
 
 
 def get(what, **q):
@@ -43,7 +44,8 @@ def people(start, end):
         for h in L:
             m = APT.fullmatch(h['path'])
             if h['event'] and m:
-                out[m[1].strip()] = out.get(m[1].strip(), 0) + h['count']
+                k = OLD.get(m[1].strip(), m[1].strip())
+                out[k] = out.get(k, 0) + h['count']
         seen += [h['path_id'] for h in L]
         if not d['more'] or not L:
             return out, len(seen)

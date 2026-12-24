@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, st [가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
+- 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
 - 이번 주에 이미 다 받았으면(week) 바로 끝냄. 통학구역 파일(35MB)은 새 파일이 나왔거나(zid) 지도에 새 이름이 생겼을 때만 받음. push나 손으로 돌리면(--full) 주와 상관없이 받음
 - 자료에 없는 값은 칸을 아예 안 만듦(화면에서 빠짐). 받다가 실패하면 지난 값을 그대로 둠
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
@@ -18,6 +19,7 @@ SKIP = re.compile(r'역$|정류장|시청|지원센터|테크노밸리|산업단
 EDGE = {'힐스테이트 파티오포레 1단지', '힐스테이트 파티오포레 2단지', '힐스테이트 파티오포레 6단지', '라피아노 스위첸 양주옥정 1단지', '라피아노 스위첸 양주옥정 2단지', '범양마더빌 2단지'}   # 동이 통학구역 경계에서 20m 안(2026-12-23 동마다 재 봄)
 num = fee.num
 UNITS = {'A10021987': 420}   # 덕정 한국아파트: K-apt에는 1~4동(216세대)만 적혀 있음. 건축물대장의 8개 동을 더한 값(2026-12-24)
+HOMES = 'https://the-housing.vercel.app/citizen/projects?id=PRJ-41630-0098&sido=metro'   # progress.py의 A22와 같은 화면(목록에 다른 LH 단지도 있음)
 NEAR = {'제일풍경채 옥정': '옥빛초등학교'}   # 통학구역 자료에 없는 단지에 적을 가까운 학교(2026-12-23 사용자). 공식 자료가 생기면 저절로 그쪽을 씀
 
 
@@ -116,6 +118,43 @@ def inside(rings, x, y):
     return c
 
 
+def homes(plan):
+    """더주택(LH 공공주택 현황)에 적힌 세대수 {지도 이름표: 수}. 못 받으면 빈 값"""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(HOMES, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60) as r:
+            t = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', r.read().decode('utf-8', 'replace')))
+    except Exception as e:
+        print('더주택 못 받음(적어 둔 예정 세대수를 씀)', type(e).__name__)
+        return {}
+    got = {k: re.search(re.escape(p['lh']) + r' 경기 양주시 ([\d,]+)호', t) for k, p in plan.items() if p.get('lh')}
+    return {k: int(num(m[1])) for k, m in got.items() if m and num(m[1])}
+
+
+def opened(plan, want):
+    """입주해서 K-apt에 올라온 단지 {지도 이름표: 단지코드}. 이름에 정한 낱말이 다 있고 세대수가 1% 안으로 같은 곳이 하나뿐일 때만"""
+    key = lambda t: re.sub(r'\s+', '', t)
+    used, have, out = {w[0] for w in want.values()}, {key(n) for n in want}, {}
+    todo = {k: p for k, p in plan.items() if p.get('n') and key(k) not in have}
+    try:
+        L = [r for r in fee.items(fee.call('AptListService4', 'getSigunguAptList4', sigunguCode=fee.SIGUNGU, numOfRows=1000, pageNo=1)) if r.get('kaptCode') not in used] if todo else []
+        size = {}
+        for k, p in todo.items():
+            hit = []
+            for r in L:
+                c = r['kaptCode']
+                if not all(w in key(r.get('kaptName') or '') for w in p['kapt']):
+                    continue
+                if c not in size:
+                    size[c] = num(fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=c)).get('hoCnt'))
+                if abs(size[c] - p['n']) <= p['n'] * 0.01:
+                    hit.append(c)
+            if len(hit) == 1:
+                out[k] = hit[0]
+    except fee.ApiError as e:
+        print('새로 입주한 단지 찾기 실패(다음 차례에)', e)
+    return {k: c for k, c in out.items() if list(out.values()).count(c) == 1}
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
@@ -127,12 +166,23 @@ def main():
         return
     want = json.load(open(os.path.join(fee.HERE, 'fee_map.json'), encoding='utf-8'))
     key = lambda t: re.sub(r'\s+', '', t)
+    plan = {k: p for k, p in json.load(open(os.path.join(fee.HERE, 'plan_map.json'), encoding='utf-8')).items() if k != '_'}
+    for k, c in homes(plan).items():
+        plan[k]['n'] = c
+    up = fee.reachable()
+    new_code = opened(plan, want) if up else {}
+    if new_code:
+        print('입주한 단지를 K-apt에서 찾음', new_code)
+        want.update({k: [c] for k, c in new_code.items()})
+        with open(os.path.join(fee.HERE, 'fee_map.json'), 'w', encoding='utf-8') as f:
+            f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in want.items()) + '\n}\n')
     pos = places()
     old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
+    PLAN, plans = {'pn', 'pm'}, {key(k): p for k, p in plan.items()}
     code = {key(n): w[0] for n, w in want.items()}
     got, miss, lost = {}, 0, False
-    if fee.reachable():
+    if up:
         with cf.ThreadPoolExecutor(3) as ex:
             jobs = {c: ex.submit(kapt, c) for c in sorted(set(code.values()))}
         for c, j in jobs.items():
@@ -155,7 +205,12 @@ def main():
     for n, v in new.items():
         o = old.get(key(n), {})
         g = got.get(code.get(key(n)))
-        v.update({**{k: x for k, x in o.items() if k not in PLACE}, **(g or {})})   # 이번에 빠진 칸은 지난 값
+        v.update({**{k: x for k, x in o.items() if k not in PLACE and k not in PLAN}, **(g or {})})   # 이번에 빠진 칸은 지난 값
+        p = plans.get(key(n), {})
+        if p.get('n') and not v.get('n'):
+            v['pn'] = p['n']
+            if p.get('m'):
+                v['pm'] = p['m']
         if n not in pos:
             continue
         lon, lat = pos[n]

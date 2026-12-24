@@ -4,7 +4,7 @@ on:
     - cron: '5 18,0,6,12 * * 1,2'   # 한국 시간 월·화·수에 걸쳐 여덟 번(03:05 · 09:05 · 15:05 · 21:05). 한 주에 한 번만 받고, 이미 받았으면 바로 끝남(정부 서버 연결이 안 되는 때가 있어 여러 번)
   push:
     branches: [main]
-    paths: ['.github/scripts/fee_map.json', '.github/scripts/info.py', '.github/workflows/info.yml']   # 새 단지를 더하면 바로
+    paths: ['.github/scripts/fee_map.json', '.github/scripts/plan_map.json', '.github/scripts/info.py', '.github/workflows/info.yml']   # 새 단지를 더하면 바로
   workflow_dispatch:
     inputs:
       try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
@@ -27,7 +27,7 @@ jobs:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
-        run: bash .github/scripts/save.sh '단지 기본 정보 자동 갱신' okjeong/info.json .github/miss
+        run: bash .github/scripts/save.sh '단지 기본 정보 자동 갱신' okjeong/info.json .github/scripts/fee_map.json .github/miss
       - name: 며칠째 못 받아 알림
         if: steps.run.outputs.alert
         run: |
