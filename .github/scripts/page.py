@@ -79,6 +79,8 @@ def facts(p, I, F, P):
     hh = i.get('n') or f.get('hh')
     if hh:
         R.append(('세대수', f'{n(hh)}세대', note))
+    elif i.get('pn'):
+        R.append(('세대수', f"{n(i['pn'])}세대 예정", i.get('pm', '')))
     if i.get('sc'):
         R.append(('가까운 초등학교' if i.get('pick') else '배정 초등학교', ' 또는 '.join(i['sc']),
                   '공식 통학구역 자료에 아직 없는 단지라 가장 가까운 학교를 적었어요. 실제 배정은 교육지원청에 확인해 주세요.' if i.get('pick') else '통학구역 경계에 붙어 있어 동에 따라 다를 수 있어요. 교육지원청에 꼭 확인해 주세요.' if i.get('near') else ''))
@@ -204,7 +206,8 @@ def listing(L, I, F):
         q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
         if q:
             hh = lambda p: (I.get(key(p['name']), {}).get('n') or (F.get(key(p['name'])) or {}).get('hh'))
-            small = lambda p: '분양 예정' if p['plan'] else '입주 전' if (p['site'] or p['name'] in PRE) and not I.get(key(p['name']), {}).get('use') else f'{n(hh(p))}세대' if hh(p) and not (F.get(key(p['name'])) or {}).get('note') else ''
+            soon = lambda p: f" · {n(I[key(p['name'])]['pn'])}세대 예정" if I.get(key(p['name']), {}).get('pn') else ''
+            small = lambda p: '분양 예정' + soon(p) if p['plan'] else '입주 전' + soon(p) if (p['site'] or p['name'] in PRE) and not I.get(key(p['name']), {}).get('use') else f'{n(hh(p))}세대' if hh(p) and not (F.get(key(p['name'])) or {}).get('note') else ''
             body += f'<section><h2>{g}</h2>\n<ul class="near">' + ''.join(f'<li><a href="{p["slug"]}/" data-c="목록에서 고르기"><img src="img/{photo(p["slug"])}.s.jpg" width="480" height="252" loading="lazy" alt="">{esc(p["name"])}<small>{small(p)}</small></a></li>' for p in q) + '</ul></section>\n'
     img = photo('detre') or photo(L[0]['slug'])
     return shell(f'양주 아파트 목록 | 옥정·회천·덕정·고읍 {len(L)}곳', '옥정신도시, 회천신도시, 덕정, 고읍, 양주역 둘레 아파트의 3D 사진과 세대수, 배정 초등학교, 최근 실거래가를 모았어요.', f'{BASE}apt/', f'apt/img/{img}.jpg', '양주 아파트 3D', body + '</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 학구도의 공개 자료예요.</footer>')
