@@ -103,8 +103,9 @@ def facts(p, I, F, P):
                   '공식 통학구역 자료에 아직 없는 단지라 가장 가까운 학교를 적었어요. 실제 배정은 교육지원청에 확인해 주세요.' if i.get('pick') else '통학구역 경계에 붙어 있어 동에 따라 다를 수 있어요. 교육지원청에 꼭 확인해 주세요.' if i.get('near') else ''))
     if i.get('use'):
         R.append(('입주 시작', f"{i['use'][:4]}년 {int(i['use'][4:6])}월쯤", '사용승인(살아도 된다는 허가)을 받은 달이에요'))
-    if i.get('st'):
-        R.append(('가까운 역', f"{i['st'][0]} 약 {i['st'][1]:.1f}km", '1호선 · 지도에서 곧게 잰 거리라 실제 길은 더 멀어요'))
+    for t, s in ((('가장 가까운 역' if len(i.get('st') or []) > 2 else '가까운 역'), i.get('st')), ('지금 탈 수 있는 역', i.get('st2'))):   # 지도 단지 창(sims/fee/block.html stn)과 같은 글
+        if s:
+            R.append((t, f'{s[0]} 약 {s[1]:.1f}km', f"{f'7호선, {s[2]}년 개통 예정' if len(s) > 2 else '1호선'} · 지도에서 곧게 잰 거리라 실제 길은 더 멀어요"))
     if i.get('pk') and i.get('n'):
         R.append(('주차', f"세대당 {i['pk'] / i['n']:.2f}대", ''))
     if f.get('area') and f.get('hh') and f['cm'] + f['iv'] + f['rs']:
