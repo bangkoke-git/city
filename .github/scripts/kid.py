@@ -168,12 +168,15 @@ def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도,
 SHOPS = None; LIFE = []   # LIFE = 상가 자료 원래 줄
 
 
-MART = re.compile('마트|슈퍼|수퍼|노브랜드|마켓|하나로|홈플러스|에브리데이|식자재|익스프레스|프레시|프레쉬|후레쉬|후레시|FRESH|fresh')
+MART = re.compile('마트|슈퍼|수퍼|노브랜드|마켓|하나로|홈플러스|에브리데이|식자재|익스프레스|프레시|프레쉬|후레쉬|후레시|FRESH|fresh|한살림|초록마을|장보는집|마켙')
+MART_ALSO = {'지에스25옥정린파밀리에점'}   # 이름은 편의점이지만 실제로 장을 보는 가게(2026-12-24 사용자: 린파밀리에 상가의 GS 프레시마켓. 상가 자료의 갈래도 슈퍼마켓)
 
 
 def life_kind(i):
     m, s = i.get('indsMclsNm') or '', i.get('indsSclsNm') or ''
     n = i.get('bizesNm') or ''   # 슈퍼마켓 갈래에는 아이스크림 할인점·매점·옷 할인점도 섞여 있어 이름으로 거름
+    if n in MART_ALSO:
+        return 'm'
     return 'm' if re.search('슈퍼마켓|대형마트|백화점', s) and MART.search(n) and not re.search('아이스|매점|무인|신성통상|펫|유통$', n) else 'p' if s == '약국' else 'f' if s == '카페' else 'd' if re.search('병원|의원', m + s) and not re.search('동물|수의|산후', m + s) else ''
 
 
