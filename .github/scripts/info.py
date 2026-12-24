@@ -10,6 +10,7 @@
 import concurrent.futures as cf, datetime, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
+from steady import MISS
 
 OUT = 'okjeong/info.json'
 STATIONS = {'양주역': (127.0448, 37.7742), '덕계역': (127.0565, 37.8186), '덕정역': (127.0613, 37.8432)}   # 지금 열차가 서는 역만. 새 역이 문을 열면 한 줄
@@ -130,7 +131,7 @@ def main():
     old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
     code = {key(n): w[0] for n, w in want.items()}
-    got, miss = {}, 0
+    got, miss, lost = {}, 0, False
     if fee.reachable():
         with cf.ThreadPoolExecutor(3) as ex:
             jobs = {c: ex.submit(kapt, c) for c in sorted(set(code.values()))}
@@ -142,7 +143,7 @@ def main():
                 miss += 1
                 print(c, '실패(지난 값 유지)', e)
     else:
-        miss += 1
+        miss, lost = miss + 1, True
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
     try:
         zs, date, zid = zones(None if any(key(n) not in old or (key(n) in code and 'sc' not in old[key(n)]) for n in pos) else cur.get('zid'))   # 새 단지, 또는 지난번에 통학구역을 못 받아 학교가 빈 아파트가 있으면 다시 받음
@@ -150,7 +151,7 @@ def main():
     except Exception as e:
         print('통학구역 못 받음(지난 값 유지)', type(e).__name__)
         zs, date, zid = None, cur.get('zone', ''), cur.get('zid', '')
-        miss += 1
+        miss, lost = miss + 1, True
     for n, v in new.items():
         o = old.get(key(n), {})
         g = got.get(code.get(key(n)))
@@ -179,7 +180,8 @@ def main():
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
         print('바뀜', len(new['names']), '곳')
+    return MISS if lost or len(got) < len(set(code.values())) / 2 else 0   # 몇 곳만 빠진 것은 흔한 일이라 이번 주 다음 차례에
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

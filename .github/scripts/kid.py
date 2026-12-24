@@ -9,6 +9,8 @@ x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가�
 병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY), 학원 = 나이스(NEIS_KEY, 주소만 있어서 자리는 소상공인 상가 자료 DATA_GO_KR_KEY로 찾음). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
 import collections, datetime, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+
+from steady import MISS
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
 PED = re.compile('소아|아동|어린이|키즈'); TODAY = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime('%Y%m%d')
 BOX = (-4900, 1500, -2900, 6200)   # 지도가 있는 범위(x, x, z, z)
@@ -245,7 +247,7 @@ if __name__ == '__main__':
                 print(f.__name__, e)
         sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
-    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': [], 's': []}); D.setdefault('s', []); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]
+    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': [], 's': []}); D.setdefault('s', []); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]; code = 0
     for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집'), ('a', academy, '학원'), ('s', life, '생활 가게')):
         if only and k not in only:
             continue
@@ -258,5 +260,8 @@ if __name__ == '__main__':
             print(f'{name} {len(L)}곳')
         except No as e:
             print(f'{name}: {e} → 앞 자료를 그대로 둠')
+            if k != 'c' or D['at'].get('c') != '20250725':   # 어린이집은 운영 인증키 승인을 기다리는 중 → 한 번 받은 뒤부터 셈
+                code = MISS
     if json.dumps(D, ensure_ascii=False) != was and '--raw' not in sys.argv:
         json.dump(D, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('적음')
+    sys.exit(code)

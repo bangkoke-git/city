@@ -6,7 +6,9 @@
 - fund는 나라가 정해 알리는 값이라 자료로 나오지 않음 → 바뀌면 rate.json에서 손으로 고침
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import datetime, json, os, sys, urllib.request
+import datetime, json, os, sys, time, urllib.request
+
+from steady import MISS
 
 OUT = 'okjeong/rate.json'
 KEY = os.environ.get('ECOS_KEY') or 'sample'
@@ -20,8 +22,15 @@ def latest(table, item, name):
     """가장 새 달의 (값, YYYYMM)"""
     y, m = divmod(NOW.year * 12 + NOW.month - 1 - 8, 12)
     url = f'https://ecos.bok.or.kr/api/StatisticSearch/{KEY}/json/kr/1/10/{table}/M/{y}{m + 1:02}/{NOW:%Y%m}/{item}'
-    with urllib.request.urlopen(url, timeout=30) as r:
-        d = json.load(r)
+    for rest in (5, 15, 0):   # 끊기면 점점 길게 쉬었다가 다시
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r:
+                d = json.load(r)
+            break
+        except Exception:
+            if not rest:
+                raise
+            time.sleep(rest)
     if 'StatisticSearch' not in d:
         raise ValueError((d.get('RESULT') or {}).get('CODE', '모르는 답'))
     rows = [r for r in d['StatisticSearch']['row'] if name in r['ITEM_NAME1'].replace(' ', '') and r.get('DATA_VALUE')]
@@ -52,8 +61,8 @@ def main():
             json.dump(new, f, ensure_ascii=False)
             f.write('\n')
         print('저장', new)
-    sys.exit(bad == len(SERIES))
+    return MISS if bad else 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

@@ -29,10 +29,4 @@ jobs:
       - run: python3 .github/scripts/page.py
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
-        run: |
-          git add apt sitemap.xml
-          git diff --cached --quiet && exit 0
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
-          git commit -m '단지 소개 페이지 자동 갱신'
-          git pull --rebase origin main && git push
+        run: bash .github/scripts/save.sh '단지 소개 페이지 자동 갱신' apt sitemap.xml
