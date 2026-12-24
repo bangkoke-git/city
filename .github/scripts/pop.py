@@ -162,7 +162,7 @@ def hints(n, at, C):
     words = [k for k in (''.join(w[i:]) for i in range(len(w))) if len(k) > 4 or len(k) == 4 and not k[0].isdigit()]
     far = lambda c: math.hypot((c[3] - at[0]) * 88200, (c[4] - at[1]) * 111000)
     named = [c for c in C if any(k in c[2] for k in words) and (not c[3] or far(c) < 600)]
-    near = min(C, key=far)
+    near = min((c for c in C if c[1]), key=far)
     return {c[:2] for c in named or [near] if c[1] and (named or far(c) < 130)}, '자리' if not named else '이름' if all(c[3] for c in named) else '이름만'
 
 
