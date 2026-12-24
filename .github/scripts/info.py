@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
@@ -14,7 +14,8 @@ import fee
 from steady import MISS
 
 OUT = 'okjeong/info.json'
-STATIONS = {'양주역': (127.0448, 37.7742), '덕계역': (127.0565, 37.8186), '덕정역': (127.0613, 37.8432)}   # 지금 열차가 서는 역만. 새 역이 문을 열면 한 줄
+STATIONS = {'양주역': (127.0448, 37.7742, 0), '덕계역': (127.0565, 37.8186, 0), '덕정역': (127.0613, 37.8432, 0),   # 경도, 위도, 개통 예정 해(문을 연 역은 0)
+            '옥정중앙역': (127.091593, 37.822848, 2031), '옥정/고읍역(가칭)': (127.08255, 37.80369, 2027)}   # 짓고 있는 7호선 두 역(2026-12-24 사용자). 해는 지도 거주 점수의 ST와 같게, 문을 열면 0으로
 SKIP = re.compile(r'역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|^회천중앙역 공사장$')   # 아파트가 아닌 이름표
 EDGE = {'힐스테이트 파티오포레 1단지', '힐스테이트 파티오포레 2단지', '힐스테이트 파티오포레 6단지', '라피아노 스위첸 양주옥정 1단지', '라피아노 스위첸 양주옥정 2단지', '범양마더빌 2단지'}   # 동이 통학구역 경계에서 20m 안(2026-12-23 동마다 재 봄)
 num = fee.num
@@ -32,6 +33,13 @@ def places():
     s = open('okjeong/index.html', encoding='utf-8').read()
     m = re.search(r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+', s)
     return {a[0]: lonlat(a[2], a[3]) for a in json.JSONDecoder().raw_decode(s, m.start())[0] if not SKIP.search(a[0])}
+
+
+def nearest(lon, lat):
+    """가장 가까운 역 st = [이름, km] 또는 아직 안 열렸으면 [이름, km, 개통 예정 해]와, 지금 탈 수 있는 가장 가까운 역 st2"""
+    d = sorted((math.hypot((lon - a) * 88.2, (lat - b) * 111.0), s, y) for s, (a, b, y) in STATIONS.items())
+    row = lambda q: [q[1], round(q[0], 1)] + ([q[2]] if q[2] else [])
+    return {'st': row(d[0]), **({'st2': row(next(q for q in d if not q[2]))} if d[0][2] else {})}
 
 
 def company(t):
@@ -177,7 +185,7 @@ def main():
         with open(os.path.join(fee.HERE, 'fee_map.json'), 'w', encoding='utf-8') as f:
             f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in want.items()) + '\n}\n')
     pos = places()
-    old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
+    old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'st2', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
     PLAN, plans = {'pn', 'pm'}, {key(k): p for k, p in plan.items()}
     code = {key(n): w[0] for n, w in want.items()}
@@ -214,8 +222,7 @@ def main():
         if n not in pos:
             continue
         lon, lat = pos[n]
-        s, km = min(((s, math.hypot((lon - a) * 88.2, (lat - b) * 111.0)) for s, (a, b) in STATIONS.items()), key=lambda q: q[1])
-        v['st'] = [s, round(km, 1)]
+        v.update(nearest(lon, lat))
         if zs is None:
             v.update({k: x for k, x in o.items() if k in SC})
             continue
