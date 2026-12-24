@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: run   # 5일 넘게 계속 못 받을 때만 실패로 끝남
-        run: python3 .github/scripts/steady.py rate 5 5 python3 -c "import sys; sys.exit(75)"
+        run: python3 .github/scripts/steady.py rate 5 5 python3 .github/scripts/rate.py
         env:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}

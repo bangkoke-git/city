@@ -9,7 +9,7 @@ main이 아닌 브랜치의 시험은 기록을 남기지 않고 실패로도 �
 import datetime, json, os, subprocess, sys, time, urllib.request
 
 MISS = 75   # 자료를 못 받았다는 끝 번호. 스크립트마다 sys.exit(main())으로 알려 줌
-WAIT = {2: 3, 3: 6}
+WAIT = {2: 180, 3: 600}
 AGAIN = 7
 
 
