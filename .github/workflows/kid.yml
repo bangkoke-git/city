@@ -1,0 +1,32 @@
+name: 아이와 살기 자료 받아 오기
+on:
+  schedule:
+    - cron: '13 19 * * 0,3'   # 한국 시간 월·목 04:13. 한 번 못 받아도 앞 자료를 그대로 두고 다음에 다시
+  push:
+    branches: [main]
+    paths: ['.github/scripts/kid.py', '.github/scripts/kid_bld.json', '.github/workflows/kid.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: kid, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/kid.py
+        env:   # 인증키는 모두 GitHub 비밀값에만 있음
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          KINDER_KEY: ${{ secrets.KINDER_KEY }}
+          NEIS_KEY: ${{ secrets.NEIS_KEY }}
+          CHILDCARE_KEY: ${{ secrets.CHILDCARE_KEY }}
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add okjeong/kid.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -m '아이와 살기 자료 자동 갱신'
+          git pull --rebase origin main && git push
