@@ -1,7 +1,7 @@
 """'아이와 살기'의 소아과·야간 어린이병원(이름·전화·진료 시간·자리)을 국립중앙의료원 병의원 찾기 서비스에서 받아 okjeong/kid.json에 적음(kid.yml이 한 주에 한 번).
-kid.json = {at: 확인한 날, h: [[이름, 전화, [월~일·공휴일 '0900-1800' 또는 ''], 달빛어린이병원 1/0, 이름에 소아·어린이가 든 소아과 1/0, x, z(지도 화면 m), 주소, 건물 번호 또는 -1]]}
-건물 번호 = kid_bld.json의 순서(지도에 지어진 상가만 있음). 없으면 지도에 없는 곳이라 이름과 거리만 보임. 인증키는 찍지 않음"""
-import datetime, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+kid.json = {at: 확인한 날, h: [[이름, 전화, [월~일·공휴일 '0900-1800' 또는 ''], 달빛어린이병원 1/0, 이름에 소아·어린이가 든 소아과 1/0, x, z(지도 화면 m), 주소, 건물 또는 0]]}
+건물 = kid_bld.json의 한 줄 [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph](지도에 지어진 상가만 있음). 0이면 지도에 없는 곳이라 이름과 거리만 보임. 인증키는 찍지 않음"""
+import datetime, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
 API = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'
@@ -11,7 +11,8 @@ PED = re.compile('소아|아동|어린이|키즈')
 def get(op, **q):
     key = urllib.parse.unquote(os.environ.get('DATA_GO_KR_KEY', '')); err = ''
     u = API + op + '?' + urllib.parse.urlencode({'Q0': '경기도', 'Q1': '양주시', 'numOfRows': '500', 'pageNo': '1', **q, 'serviceKey': key})
-    for _ in range(4):
+    for n in range(7):   # 정부 서버가 잠깐씩 연결이 안 되는 때가 있어 쉬었다가 다시(모두 6분쯤)
+        time.sleep(n * 15)
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=40) as r:
                 t = ET.fromstring(r.read())
@@ -48,7 +49,7 @@ def build(raw, bld):
         b = min(range(len(bld)), key=lambda k: gap(bld[k], x, z), default=-1)
         if b >= 0 and gap(bld[b], x, z) > 12:
             b = -1
-        out.append([n, i.get('dutyTel1', ''), hours(i), int(i['hpid'] in night), int(bool(PED.search(n)) or i['hpid'] in night), round(x), round(z), re.sub(r'^경기도 양주시 ', '', i['dutyAddr']), b])
+        out.append([n, i.get('dutyTel1', ''), hours(i), int(i['hpid'] in night), int(bool(PED.search(n)) or i['hpid'] in night), round(x), round(z), re.sub(r'^경기도 양주시 ', '', i['dutyAddr']), bld[b] if b >= 0 else 0])
     return sorted(out, key=lambda r: (-r[3], -r[4], r[0]))
 
 
