@@ -3,7 +3,7 @@ kid.json = {at: {h·k·c·d: 언제 자료인지},
   h 소아과: [[이름, 전화, x, z, 건물, 주소, [월~일·공휴일 '0900-1800' 또는 ''], 달빛어린이병원 1/0, 이름에 소아·어린이가 들었는지 1/0]],
   k 유치원 · c 어린이집 · d 돌봄센터: [[이름, 전화, x, z, 건물, 갈래, 정원, 다니는 아이(모르면 null)]],
   a 학원: [[이름, '', x, z, 건물, 교과·예체능, null, null, 과목]],
-  s 생활 가게(거주 점수, live/block.html): [[이름, 갈래, x, z]], 갈래 = m 마트·슈퍼 / d 병원·의원 / p 약국 / f 카페 / v 편의점. 소상공인 상가 자료(DATA_GO_KR_KEY)에서 학원 자리를 찾을 때 함께 뽑음}
+  s 생활 가게(거주 점수, live/block.html): [[이름, 갈래, x, z]], 갈래 = m 마트·슈퍼 / d 병원·의원 / p 약국 / f 카페. 소상공인 상가 자료(DATA_GO_KR_KEY)에서 학원 자리를 찾을 때 함께 뽑음}
 x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph], 지도에 없는 건물이면 0.
 병원 건물은 kid_bld.json(지도에 지어진 상가)에서 찾음. 유치원·어린이집은 이름이 같으면 앞 자료의 자리를 그대로 씀(단지 안 건물까지 맞춰 둔 것).
 병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY), 학원 = 나이스(NEIS_KEY, 주소만 있어서 자리는 소상공인 상가 자료 DATA_GO_KR_KEY로 찾음). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
@@ -166,12 +166,16 @@ def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도,
 SHOPS = None; LIFE = []   # LIFE = 상가 자료 원래 줄
 
 
+MART = re.compile('마트|슈퍼|노브랜드|마켓|하나로|홈플러스|에브리데이|식자재|익스프레스')
+
+
 def life_kind(i):
     m, s = i.get('indsMclsNm') or '', i.get('indsSclsNm') or ''
-    return 'v' if s == '편의점' else 'm' if re.search('슈퍼마켓|대형마트|백화점', s) else 'p' if s == '약국' else 'f' if s == '카페' else 'd' if re.search('병원|의원', m + s) and not re.search('동물|수의|산후', m + s) else ''
+    n = i.get('bizesNm') or ''   # 슈퍼마켓 갈래에는 아이스크림 할인점·매점·옷 할인점도 섞여 있어 이름으로 거름
+    return 'm' if re.search('슈퍼마켓|대형마트|백화점', s) and MART.search(n) and not re.search('아이스|매점|무인|신성통상|펫|유통$', n) else 'p' if s == '약국' else 'f' if s == '카페' else 'd' if re.search('병원|의원', m + s) and not re.search('동물|수의|산후', m + s) else ''
 
 
-def life(old, bld):   # 거주 점수의 생활 편의: 마트·병원·약국·카페·편의점
+def life(old, bld):   # 거주 점수의 생활 편의: 마트·병원·약국·카페
     addr()
     if not LIFE:
         raise No('상가 자료를 못 받음')
