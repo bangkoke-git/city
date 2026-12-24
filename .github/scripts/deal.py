@@ -252,6 +252,7 @@ def main():
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')
+    print('@@OUT ' + open(OUT, encoding='utf-8').read().replace('\n', '\n@@OUT ')); print('@@ALL ' + open(ALL, encoding='utf-8').read().replace('\n', '\n@@ALL '))   # 시험용, 곧 지움
     return 0 if ok else MISS
 
 
