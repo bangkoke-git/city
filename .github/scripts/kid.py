@@ -154,9 +154,11 @@ def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도,
 
 def daycare(old, bld):
     L = call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), arcode='41630', stcode='')
+    if not L:
+        raise No('빈 응답')
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
-    L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '')]
+    L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '')]   # 쉬거나 문 닫은 곳은 뺌
     out = keep(old, bld, [(i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집', i.get('crtelno') or '', i.get('la'), i.get('lo'), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L])
     return out, TODAY
 
