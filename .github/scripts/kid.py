@@ -1,10 +1,11 @@
 """'아이와 살기'(kid/block.html)의 자료 okjeong/kid.json을 새로 받음(kid.yml이 한 주에 한 번). 하나가 안 받아지면 그 칸만 옛 자료를 그대로 둠.
 kid.json = {at: {h·k·c·d: 언제 자료인지},
   h 소아과: [[이름, 전화, x, z, 건물, 주소, [월~일·공휴일 '0900-1800' 또는 ''], 달빛어린이병원 1/0, 이름에 소아·어린이가 들었는지 1/0]],
-  k 유치원 · c 어린이집 · d 돌봄센터: [[이름, 전화, x, z, 건물, 갈래, 정원, 다니는 아이(모르면 null)]]}
+  k 유치원 · c 어린이집 · d 돌봄센터: [[이름, 전화, x, z, 건물, 갈래, 정원, 다니는 아이(모르면 null)]],
+  a 학원: [[이름, '', x, z, 건물, 교과·예체능, null, null, 과목]]}
 x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph], 지도에 없는 건물이면 0.
 병원 건물은 kid_bld.json(지도에 지어진 상가)에서 찾음. 유치원·어린이집은 이름이 같으면 앞 자료의 자리를 그대로 씀(단지 안 건물까지 맞춰 둔 것).
-병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
+병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY), 학원 = 나이스(NEIS_KEY, 주소만 있어서 자리는 소상공인 상가 자료 DATA_GO_KR_KEY로 찾음). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
 import datetime, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
@@ -40,7 +41,13 @@ def rows(tag, code=None, ok='00'):
         t = ET.fromstring(b)
         if code and t.findtext('.//' + code) != ok:
             raise No('응답 ' + str(t.findtext('.//' + code)))
-        return [{c.tag: (c.text or '').strip() for c in i} for i in t.iter(tag)]
+        L = [{c.tag: (c.text or '').strip() for c in i} for i in t.iter(tag)]
+        if not L:   # 비었으면 서버가 보낸 안내 글을 보임(인증키는 가림)
+            m = ' '.join(x.strip() for x in t.itertext() if x.strip())[:200]
+            for e in ('DATA_GO_KR_KEY', 'CHILDCARE_KEY'):
+                k = os.environ.get(e, '').strip(); m = m.replace(k, '***') if k else m
+            raise No('빈 응답 ' + m)
+        return L
     return read
 
 
@@ -57,7 +64,7 @@ def gap(b, x, z):   # 건물 네모까지 거리 m
     return math.hypot(max(0, abs(u) - b[2]), max(0, abs(v) - b[3]))
 
 
-def near(bld, x, z, m=12):
+def near(bld, x, z, m=20):
     b = min(bld, key=lambda b: gap(b, x, z), default=None)
     return b if b and gap(b, x, z) <= m else 0
 
@@ -65,18 +72,18 @@ def near(bld, x, z, m=12):
 def hospital(old, bld):
     url = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'; q = dict(Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1')
     get = lambda op, **o: [i for i in call(url + op, 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), **q, **o) if i.get('dutyAddr', '').startswith('경기도 양주시') and i.get('wgs84Lat') and i.get('wgs84Lon')]   # '양주시'로 찾으면 남양주시도 나옴
-    return hosp(get('getHsptlMdcncListInfoInqire', QD='D002'), get('getBabyListInfoInqire'), bld)
+    return hosp(get('getHsptlMdcncListInfoInqire', QD='D002'), get('getBabyListInfoInqire'), bld, addr())
 
 
-def hosp(ped, baby, bld):
+def hosp(ped, baby, bld, A={}):
     f = lambda v: v.zfill(4) if v and v.isdigit() else ''
     hours = lambda i: [f'{s}-{e}' if s and e and s != e else '' for s, e in ((f(i.get(f'dutyTime{k}s', '')), f(i.get(f'dutyTime{k}c', ''))) for k in range(1, 9))]
     night = {i['hpid'] for i in baby}; L = list({i['hpid']: i for i in [*baby, *ped]}.values()); out = []
-    road = lambda i: (lambda m: (m.group(1), int(m.group(2))) if m else None)(re.search(r'(\S*(?:로|길)) (\d+)', i['dutyAddr'][8:])); at = {i['hpid']: place(float(i['wgs84Lat']), float(i['wgs84Lon'])) for i in L}
+    road = lambda i: (lambda m: (m.group(1), int(m.group(2))) if m else None)(re.search(r'(\S*(?:로|길)) (\d+)', i['dutyAddr'][8:])); at = {i['hpid']: place(*map(float, A.get(way(i['dutyAddr'])) or (i['wgs84Lat'], i['wgs84Lon']))) for i in L}   # 상가 자료에 같은 주소가 있으면 그 자리(더 정확함)
     fix = {}
     for i in L:   # 자료의 좌표가 엉뚱한 곳(몇 km)인 병원이 있음 → 같은 길에서 번지가 가까운 이웃 둘 이상과 멀리 떨어졌으면 이웃 자리로
         r = road(i); N = sorted((abs(road(j)[1] - r[1]), at[j['hpid']]) for j in L if j is not i and road(j) and r and road(j)[0] == r[0] and abs(road(j)[1] - r[1]) <= 30)
-        if len(N) > 1 and sum(math.dist(p, at[i['hpid']]) > 700 for _, p in N) > len(N) / 2:
+        if way(i['dutyAddr']) not in A and len(N) > 1 and sum(math.dist(p, at[i['hpid']]) > 700 for _, p in N) > len(N) / 2:
             fix[i['hpid']] = (N[0][1], N[0][0] == 0)
     for i in L:
         (x, z), same = fix.get(i['hpid'], (at[i['hpid']], True)); n = i['dutyName']
@@ -129,7 +136,7 @@ def neis():   # 양주시에 등록된 학원·교습소(개원한 곳만). 주�
 
 
 ROAD = re.compile(r'(\S*(?:로|길))\s*(\d+(?:-\d+)?)')
-road = lambda t: (lambda m: m.group(1) + ' ' + m.group(2) if m else '')(ROAD.search(re.sub(r'^경기도 양주시\s*|\S+[읍면]\s+', '', t or '')))
+way = lambda t: (lambda m: m.group(1) + ' ' + m.group(2) if m else '')(ROAD.search(re.sub(r'^경기도 양주시\s*|\S+[읍면]\s+', '', t or '')))
 
 
 def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도, 경도]}. 자리가 없는 자료(학원·돌봄센터)의 주소를 지도 자리로 바꿀 때 씀
@@ -143,7 +150,7 @@ def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도,
         P = call('https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong', 'DATA_GO_KR_KEY', 'serviceKey', read, divId='signguCd', key='41630', numOfRows=1000, pageNo=n, type='json')
         for i in P:
             if i.get('lat') and i.get('lon'):
-                A.setdefault(road(i.get('rdnmAdr')), []).append((float(i['lat']), float(i['lon'])))
+                A.setdefault(way(i.get('rdnmAdr')), []).append((float(i['lat']), float(i['lon'])))
         if len(P) < 1000:
             break
     A.pop('', None); A = {k: [round(sorted(q[j] for q in v)[len(v) // 2], 6) for j in (0, 1)] for k, v in A.items()}
@@ -152,8 +159,41 @@ def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도,
     return A
 
 
+SHOPS = None
+
+
+def addr():   # 상가 자료는 한 번만 받아 병원과 학원이 함께 씀. 안 받아지면 빈 표
+    global SHOPS
+    if SHOPS is None:
+        try:
+            SHOPS = stores()
+        except No as e:
+            print('상가 자리:', e); SHOPS = {}
+    return SHOPS
+
+
+def academy(old, bld):
+    A = addr()
+    if not A:
+        raise No('상가 자리를 못 받음')
+    return acad(neis(), A, bld), TODAY
+
+
+def acad(L, A, bld):   # 공부(보습·종합·외국어)와 예체능만. 직업 학원·독서실 등은 뺌
+    out = []
+    for i in L:
+        r = i.get('REALM_SC_NM') or ''; t = '교과' if re.search('입시|종합|국제', r) else '예체능' if re.search('예능|기예', r) else ''; p = A.get(way(i.get('FA_RDNMA')))
+        if not t or i.get('REG_STTUS_NM') != '개원':
+            continue
+        x, z = place(*p) if p else (None, None)
+        if p and not inside(x, z) or not p and re.search(r'\S+[읍면] ', i.get('FA_RDNMA') or ''):   # 지도 밖(자리를 모르는 읍·면 포함)
+            continue
+        c = (i.get('LE_CRSE_NM') or '').split('(')[0]; out.append([i['ACA_NM'], '', x, z, near(bld, x, z) if p else 0, t, None, None, c if c and c not in ('보습', '예능') else ''])
+    return sorted(out, key=lambda r: r[0])
+
+
 def daycare(old, bld):
-    L = call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), arcode='41630', stcode='')
+    L = call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), arcode='41630')   # stcode(어린이집 하나)를 함께 보내면 빈 응답이 옴
     if not L:
         raise No('빈 응답')
     if '--raw' in sys.argv:
@@ -172,8 +212,8 @@ if __name__ == '__main__':
                 print(f.__name__, e)
         sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
-    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': []}); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]
-    for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집')):
+    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': []}); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]
+    for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집'), ('a', academy, '학원')):
         if only and k not in only:
             continue
         try:
