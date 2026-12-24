@@ -168,7 +168,7 @@ def stores():   # 소상공인 상가 자료 → {길 이름과 번지: [위도,
 SHOPS = None; LIFE = []   # LIFE = 상가 자료 원래 줄
 
 
-MART = re.compile('마트|슈퍼|노브랜드|마켓|하나로|홈플러스|에브리데이|식자재|익스프레스')
+MART = re.compile('마트|슈퍼|수퍼|노브랜드|마켓|하나로|홈플러스|에브리데이|식자재|익스프레스|프레시|프레쉬|후레쉬|후레시|FRESH|fresh')
 
 
 def life_kind(i):
@@ -190,6 +190,7 @@ def life(old, bld):   # 거주 점수의 생활 편의: 마트·병원·약국·
     print('  갈래', dict(collections.Counter(r[1] for r in out)))
     if os.environ.get('GITHUB_REF_NAME', 'main') != 'main':   # 시험 가지에서는 저장하지 않으므로 받은 것을 기록에 찍음(공개 자료)
         print('LIFE', json.dumps(sorted(out), ensure_ascii=False, separators=(',', ':'))); print('KIND', see.most_common(70))
+        print('SHOP', json.dumps(sorted([i.get('bizesNm'), i.get('brchNm') or '', i.get('indsSclsNm'), i.get('rdnmAdr') or '', life_kind(i), *place(float(i['lat']), float(i['lon']))] for i in LIFE if re.search('슈퍼마켓|대형마트|백화점', i.get('indsSclsNm') or '') or re.search('프레시|프레쉬|FRESH|GS수퍼|지에스리테일|더프레', (i.get('bizesNm') or '') + (i.get('brchNm') or ''))), ensure_ascii=False, separators=(',', ':')))
     return [list(r) for r in sorted(out)], TODAY
 
 
