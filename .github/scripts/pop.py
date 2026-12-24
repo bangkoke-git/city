@@ -6,13 +6,16 @@
 - 통에 다른 집이 섞여 세대수가 단지보다 5% 넘게 많으면 세대수 비율로 나누고 '약'(1)을 붙임
 - 새 아파트는 할 일 없음: fee_map.json에 이어 fee.json에 세대수가 생긴 단지 가운데 아직 통이 없는 단지는, 새로 생긴 통과 세대수가 맞고
   맞는 짝이 하나뿐이며 두 달 이어서 같으면 저절로 이음(pop_state.json의 auto). 잘못 이어졌으면 pop_map.json에 바른 줄을 적으면 그것이 먼저
+- 옛 아파트도 할 일 없음: 양주시 경로당 목록('덕정2통', 주소 '융보아파트')에서 통을 찾고, 한 해 간격으로 네 해 앞까지의 세대수가 모두 단지와 맞을 때만 이음(old_homes).
+  통에 옆집이 섞였으면 반까지 골라 '2-3'(2통 3반)처럼 적음. pop_map.json에도 이렇게 적을 수 있음
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import datetime, json, os, sys, time, urllib.parse, urllib.request
+import csv, datetime, http.cookiejar, io, json, math, os, re, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT, STATE = 'okjeong/pop.json', os.path.join(HERE, 'pop_state.json')
 DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200', '고읍동': '4163010900', '만송동': '4163010700', '광사동': '4163010600', '삼숭동': '4163010800'}
+CLUBS = '15161828'   # 공공데이터포털 '경기도 양주시_경로당 정보 현황' 파일 번호
 HH, AGE = 'stdgPpltnHhStus/selectStdgPpltnHhStus', 'stdgSexdAgePpltn/selectStdgSexdAgePpltn'
 norm = lambda t: ''.join(t.split())
 
@@ -46,9 +49,9 @@ def fetch(op, cd, ym, page, lv=4):
     raise ConnectionError(why)
 
 
-def rows(op, ym):
+def rows(op, ym, dongs=None):
     """통이 정해진 줄(반마다 한 줄)을 ('법정동 행정동', 통, 줄)로"""
-    for cd in DONG.values():
+    for cd in [DONG[d] for d in dongs or DONG]:
         page = 1
         while True:
             it = fetch(op, cd, ym, page)
@@ -60,13 +63,14 @@ def rows(op, ym):
             page += 1
 
 
-def tongs(ym):
-    """{'법정동 행정동': {통: [인구, 세대수]}}"""
-    T = {}
-    for g, t, x in rows(HH, ym):
-        a = T.setdefault(g, {}).setdefault(t, [0, 0])
-        a[0] += int(x['totNmprCnt'] or 0); a[1] += int(x['hhCnt'] or 0)
-    return T
+def tongs(ym, dongs=None):
+    """{'법정동 행정동': {통: [인구, 세대수]}}와, 같은 모양으로 반마다 센 {'법정동 행정동': {'통-반': [인구, 세대수]}}"""
+    T, B = {}, {}
+    for g, t, x in rows(HH, ym, dongs):
+        for D, k in ((T, t), (B, f"{t}-{x.get('ban') or 0}")):
+            a = D.setdefault(g, {}).setdefault(k, [0, 0])
+            a[0] += int(x['totNmprCnt'] or 0); a[1] += int(x['hhCnt'] or 0)
+    return T, B
 
 
 def bands(x):
@@ -78,11 +82,12 @@ def bands(x):
 
 
 def tong_ages(ym):
-    """{'법정동 행정동': {통: [0~9세, 10대, 20대, …, 60대, 70세 이상]}}"""
+    """{'법정동 행정동': {통 또는 '통-반': [0~9세, 10대, 20대, …, 60대, 70세 이상]}}"""
     A = {}
     for g, t, x in rows(AGE, ym):
-        a = A.setdefault(g, {}).setdefault(t, [0] * 8)
-        a[:] = map(sum, zip(a, bands(x)))
+        for k in (t, f"{t}-{x.get('ban') or 0}"):
+            a = A.setdefault(g, {}).setdefault(k, [0] * 8)
+            a[:] = map(sum, zip(a, bands(x)))
     return A
 
 
@@ -122,6 +127,53 @@ def match(T, new, homes):
     return found
 
 
+def clubs():
+    """양주시 경로당 가운데 이름이 '덕정2통'처럼 통 번호인 것 → [(법정동, 통, 이름과 주소, 경도, 위도)]"""
+    ua = {'User-Agent': 'Mozilla/5.0', 'Referer': f'https://www.data.go.kr/data/{CLUBS}/fileData.do'}
+    o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=60).read()
+    pk = re.search(rf"fn_fileDataDown\('{CLUBS}', '(uddi:[^']+)'", get(ua['Referer']).decode()).group(1)
+    q = urllib.parse.urlencode(dict(publicDataPk=CLUBS, publicDataDetailPk=pk, atchFileId='', fileDetailSn=1))
+    f = re.search(r'"atchFileId"\s*:\s*"([^"]+)"', get('https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?' + q).decode()).group(1)
+    b = get(f'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={f}&fileDetailSn=1')
+    try:
+        t = b.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        t = b.decode('cp949')
+    out = []
+    for x in csv.DictReader(io.StringIO(t)):
+        m = re.search(r'([가-힣]{2,3})(\d+)통', x['경로당명'])
+        if m and m[1] + '동' in DONG and x['위도'] and x['경도']:
+            out.append((m[1] + '동', int(m[2]), norm(x['경로당명'] + x['도로명주소']), float(x['경도']), float(x['위도'])))
+    return out
+
+
+def old_homes(homes, C, pos, M, used):
+    """옛 아파트의 통 찾기. homes {이름: 세대수}, C = clubs(), pos {이름: (경도, 위도)}, M = 여러 달의 {'법정동 행정동': {통 또는 '통-반': [인구, 세대수]}}
+    주소에 단지 이름이 적힌 경로당(600m 안)의 통을 먼저 보고, 없으면 가장 가까운 경로당(130m 안)의 통을 봄. 세대수가 맞는 짝이 하나뿐일 때만 이음.
+    used = 이미 다른 단지가 쓰는 {('법정동 행정동', 통)}"""
+    found = {}
+    for n, hh in homes.items():
+        w = n.split()
+        words = [k for k in (''.join(w[i:]) for i in range(len(w))) if len(k) > 4 or len(k) == 4 and not k[0].isdigit()]
+        d = lambda c: math.hypot((c[3] - pos[n][0]) * 88200, (c[4] - pos[n][1]) * 111000)
+        near = sorted(C, key=d)
+        named = {c[:2] for c in near if d(c) < 600 and any(k in c[2] for k in words)}
+        size = lambda T, g, ks: sum(T.get(g, {}).get(k, (0, 0))[1] for k in ks)
+        fits = lambda g, ks, hi=1.03: all(0.9 * hh <= size(T, g, ks) <= hi * hh for T in M)
+        hit = []
+        for dong in {c[0] for c in named} or {c[0] for c in near[:1] if d(c) < 130}:
+            ts = sorted(t for q, t in named if q == dong) or [near[0][1]]
+            for g in (g for g in M[0] if g.startswith(dong + ' ') and all(t in M[0][g] and (g, t) not in used for t in ts)):
+                bans = [sorted((k for k in M[0][g] if str(k).startswith(f'{t}-') and not k.endswith('-0')), key=lambda k: int(k.split('-')[1])) for t in ts]
+                own = [ts] if fits(g, ts) else [b[i:j] for b in bans for i in range(len(b)) for j in range(i + 1, len(b) + 1) if fits(g, b[i:j])]
+                hit += [[g, *ks] for ks in own or ([ts] if named and fits(g, ts, 1.6) else [])]
+        if len(hit) == 1:
+            found[n] = hit[0]
+        print('옛 아파트', n, hh, '→', hit or '못 찾음')
+    return found
+
+
 def people(T, r, hh, name):
     try:
         v = [T[r[0]][t] for t in r[1:]]
@@ -140,14 +192,45 @@ def age_of(A, r, v):
     return [round(c * v[0] / sum(a)) for c in a] if v[1] else a
 
 
-def build(T, ym, old, state, pmap, fee, A=None):
-    hh = {norm(k): v['hh'] for k, v in fee.items() if v.get('hh') and not v.get('note')}   # note: 여러 단지를 합친 숫자
+def units(fee, info):
+    """{붙여 쓴 이름: 세대수}. 관리비를 공개하지 않는 단지는 기본 정보의 세대수. note: 여러 단지를 합친 숫자라 뺌"""
+    both = {norm(k) for k, v in fee.items() if v.get('note')}
+    hh = {**{norm(k): v['n'] for k, v in info.items() if v.get('n')}, **{norm(k): v['hh'] for k, v in fee.items() if v.get('hh')}}
+    return {k: v for k, v in hh.items() if k not in both}
+
+
+def back(ym, n):
+    """n달 앞"""
+    m = int(ym[:4]) * 12 + int(ym[4:]) - 1 - n
+    return f'{m // 12}{m % 12 + 1:02d}'
+
+
+def find_old(todo, U, ym, used):
+    """todo {이름: 세대수}의 통을 찾아 {이름: ['법정동 행정동', 통 또는 '통-반', …]}. 연결이 안 되면 None(다음 차례에 다시)"""
+    try:
+        import info
+        pos, C = info.places(), clubs()
+        todo = {n: h for n, h in todo.items() if n in pos}
+        dongs = {c[0] for c in C for n in todo if math.hypot((c[3] - pos[n][0]) * 88200, (c[4] - pos[n][1]) * 111000) < 600}
+        M = [U]
+        for y in (back(ym, n) for n in (12, 24, 36, 48)) if dongs else ():
+            if y < '202210':   # 정부 자료가 시작된 달
+                break
+            T, B = tongs(y, dongs)
+            M.append({g: {**T[g], **B[g]} for g in T})
+    except Exception as e:
+        print('경로당 목록이나 지난 자료를 못 받음, 다음 차례에 다시:', type(e).__name__)
+        return None
+    return old_homes(todo, C, pos, M, used)
+
+
+def build(T, U, ym, old, state, pmap, fee, hh, A=None):
     fixed = {norm(k) for k in pmap}
     auto = {k: v for k, v in state.get('auto', {}).items() if norm(k) not in fixed}
     used = {(r[0], t) for r in [*pmap.values(), *auto.values()] for t in r[1:]}
     seen = state.get('seen') or {g: sorted(ts) for g, ts in T.items()}   # 처음 돌 때 있던 통은 옛 동네 것으로 봄
     new = {g: [t for t in ts if t not in seen.get(g, []) and (g, t) not in used] for g, ts in T.items()}
-    homes = {k: v['hh'] for k, v in fee.items() if norm(k) in hh and norm(k) not in fixed and k not in auto}
+    homes = {k: v['hh'] for k, v in fee.items() if v.get('hh') and norm(k) in hh and norm(k) not in fixed and k not in auto}
     cand = match(T, new, homes)
     for n, r in cand.items():
         if state.get('cand', {}).get(n) == r:
@@ -157,7 +240,7 @@ def build(T, ym, old, state, pmap, fee, A=None):
             print('다음 달에도 같으면 이음:', n, r)
     names, ages = {}, {}
     for n, r in {**auto, **pmap}.items():
-        v, o = people(T, r, hh.get(norm(n)), n), old.get('names', {}).get(n)
+        v, o = people(U, r, hh.get(norm(n)), n), old.get('names', {}).get(n)
         a = age_of(A, r, v) if v and A else old.get('ages', {}).get(n)
         if v and o and v[2] < o[2] * 0.85:   # 통이 나뉘어 한꺼번에 줄어든 것 → 지난 값 그대로, 사람이 확인
             print(f'한꺼번에 줄어 지난 값을 둠: {n} 세대수 {o[2]} → {v[2]}')
@@ -178,15 +261,26 @@ def main():
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
     ym = (now.replace(day=1) - datetime.timedelta(days=1)).strftime('%Y%m')
     old, state = load(OUT, {}), load(STATE, {})
-    pmap, fee = load(os.path.join(HERE, 'pop_map.json'), {}), load('okjeong/fee.json', {})
-    if old.get('ym') == old.get('ageYm') == ym and all(n in old['names'] and n in old.get('ages', {}) for n in pmap):   # 새로 적은 단지의 나이대만 못 받았을 때도 다음 차례에 다시
+    pmap, fee, info = load(os.path.join(HERE, 'pop_map.json'), {}), load('okjeong/fee.json', {}), load('okjeong/info.json', {}).get('names', {})
+    hh, known = units(fee, info), {norm(k) for k in (*pmap, *state.get('auto', {}))}
+    todo = {k: hh[norm(k)] for k in info if norm(k) in hh and norm(k) not in known}   # 아직 통을 모르는 단지
+    asked = lambda d: [ym, *sorted(f'{k} {h}' for k, h in d.items())]
+    ask = asked(todo) != state.get('asked')   # 이번 달에 찾아봤으면 새 단지가 생기거나 세대수가 바뀔 때까지 다시 찾지 않음
+    if not ask and old.get('ym') == old.get('ageYm') == ym and all(n in old['names'] and n in old.get('ages', {}) for n in pmap):   # 새로 적은 단지의 나이대만 못 받았을 때도 다음 차례에 다시
         print('이미 받은 달'); return
     try:
-        T = tongs(ym)
+        T, B = tongs(ym)
     except ConnectionError as e:
         print('정부 서버에 연결이 안 됨, 다음 차례에 다시:', e); return
     if sum(len(v) for v in T.values()) < 80:
         print('아직 새 달 자료가 없음'); return
+    U = {g: {**T[g], **B[g]} for g in T}
+    used = {(r[0], int(str(t).split('-')[0])) for r in (*pmap.values(), *state.get('auto', {}).values()) for t in r[1:]}
+    got = find_old(todo, U, ym, used) if ask and todo else None
+    if got:
+        state = {**state, 'auto': {**state.get('auto', {}), **got}}
+    if got is not None:
+        state['asked'] = asked({k: h for k, h in todo.items() if k not in got})
     gg = old.get('gg', [])
     try:
         A, gg = tong_ages(ym), gyeonggi(ym)
@@ -194,7 +288,8 @@ def main():
             print('나이대 자료가 아직 다 안 올라옴, 다음 차례에 다시'); A = None
     except ConnectionError as e:
         print('나이대 자료를 못 받음, 다음 차례에 다시:', e); A = None
-    pop, st = build(T, ym, old, state, pmap, fee, A)
+    pop, st = build(T, U, ym, old, state, pmap, fee, hh, A)
+    st['asked'] = state.get('asked', [])
     pop['gg'] = gg
     if old.get('ym') == ym:   # 같은 달에 다시 받은 것은 '두 달 이어서'로 세지 않음
         st['auto'], st['cand'] = state.get('auto', {}), state.get('cand', {})
