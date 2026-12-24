@@ -108,8 +108,20 @@ def kinder(old, bld):
     if '--raw' in sys.argv:
         print({k: v for k, v in J.items() if k != 'kinderInfo'}); print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('kindername', 'establish', 'telno', 'addr', 'prmstfcnt', 'ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt', 'lttdcdnt', 'lngtcdnt', 'opertime', 'pbnttmng')] for i in L], ensure_ascii=False))
     T = lambda i: '초등학교 병설' if '병설' in i.get('establish', '') else '공립 단설' if '공립' in i.get('establish', '') or '단설' in i.get('establish', '') else '사립'
-    out = keep(old, bld, [(re.sub(r'\s', '', i['kindername']), i.get('telno') or '', i.get('lttdcdnt'), i.get('lngtcdnt'), T(i), num(i.get('prmstfcnt')), sum(num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt'))) for i in L])
+    out = keep(old, bld, [(re.sub(r'\s', '', i['kindername']).replace('초등학교병설', '초 병설'), i.get('telno') or '', i.get('lttdcdnt'), i.get('lngtcdnt'), T(i), num(i.get('prmstfcnt')), sum(num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt'))) for i in L])
     return out, max((str(i.get('pbnttmng') or '') for i in L), default='')
+
+
+def neis():   # 양주시에 등록된 학원·교습소(개원한 곳만). 주소만 있고 자리는 없음
+    def read(b):
+        J = json.loads(b); T = J.get('acaInsTiInfo')
+        if not T:
+            raise No('응답 ' + str(J.get('RESULT', {}).get('CODE')))
+        return T[1]['row']
+    L = [i for n in (1, 2) for i in ([] if n == 2 and len(P) < 1000 else (P := call('https://open.neis.go.kr/hub/acaInsTiInfo', 'NEIS_KEY', 'KEY', read, Type='json', pIndex=n, pSize=1000, ATPT_OFCDC_SC_CODE='J10', ADMST_ZONE_NM='양주시')))]
+    if '--raw' in sys.argv:
+        print(len(L), sorted(L[0])); print(json.dumps([[i.get(k) for k in ('ACA_NM', 'ACA_INSTI_SC_NM', 'REG_STTUS_NM', 'REALM_SC_NM', 'LE_ORD_NM', 'LE_CRSE_NM', 'FA_RDNMA', 'FA_RDNDA')] for i in L], ensure_ascii=False))
+    return L
 
 
 def daycare(old, bld):
@@ -122,6 +134,8 @@ def daycare(old, bld):
 
 
 if __name__ == '__main__':
+    if '--neis' in sys.argv:
+        neis(); sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
     D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': []}); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]
     for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집')):

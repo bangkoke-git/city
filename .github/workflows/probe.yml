@@ -11,6 +11,6 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/kid.py --raw k
+      - run: python3 .github/scripts/kid.py --raw --neis
         env:
-          KINDER_KEY: ${{ secrets.KINDER_KEY }}
+          NEIS_KEY: ${{ secrets.NEIS_KEY }}
