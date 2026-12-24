@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""단지별 소개 페이지 만들기 (하루 한 번, 그리고 지도를 게시할 때, GitHub Actions) → apt/<짧은 이름>/index.html, apt/index.html(전체 목록), sitemap.xml
+자료: 지도의 바로가기 표와 이름 검색 목록(okjeong/index.html), info.json·deal.json·fee.json·pop.json. 새로 받는 것은 없음.
+- 새 단지: 할 일 없음. 지도에 올라가면 page.yml이 3D 사진을 찍고(page_shot.js) 페이지를 만듦. 시세·관리비가 나중에 들어오면 다음 날 저절로 붙음
+- python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
+- 날짜만 바뀐 페이지는 7일 동안 다시 쓰지 않음(저장소가 날마다 백여 개씩 바뀌지 않게)
+- 사진을 다시 찍으면 파일 이름의 날짜가 바뀜(카카오톡·네이버가 옛 사진을 기억하기 때문)
+"""
+import datetime as dt, glob, hashlib, html, json, math, os, re, sys
+
+BASE = 'https://bangkoke-git.github.io/city/'
+SITE = '옥정·회천신도시·양주역세권 3D 지도'   # 지도의 제목과 같게(sims/og_patch.py)
+OUT, NOW = 'apt', dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
+SKIP = re.compile(r'역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|회암사지|후보지|^회천중앙역 공사장$')   # 아파트가 아닌 이름표(info.py의 SKIP + 회암사지·후보지)
+PRE = {'옥정중앙역 디에트르'}   # 동 번호는 있지만 아직 짓는 중인 곳. 사용승인일이 들어오면 저절로 풀림
+key = lambda t: re.sub(r'\s+', '', t)
+esc = lambda t: html.escape(str(t), quote=True)
+n = lambda v: f'{round(v):,}'
+
+
+def load(f):
+    with open(f, encoding='utf-8') as h:
+        return json.load(h)
+
+
+def table(s, pat):
+    m = re.search(pat, s)
+    return json.JSONDecoder().raw_decode(s, m.start())[0]
+
+
+def won(v):
+    return (f'{v // 10000}억' + (f' {v % 10000:,}만' if v % 10000 else '')) if v >= 10000 else f'{v:,}만'
+
+
+def size(t):   # 공급면적이 말이 안 되면(전용의 1.9배 넘음) 전용만
+    return f'{round(t[1] / 3.3058)}평형' if t[1] and t[1] < t[0] * 1.9 else f'전용 {int(t[0] + 1e-6)}㎡'
+
+
+def day(d):
+    d = str(d)
+    return f'{d[:4]}.{int(d[4:6])}.{int(d[6:])}.'   # 휴대폰 표 한 칸에 한 줄로
+
+
+def area(x, z):
+    """목록 묶음. 지도 자리(화면 m)로 나눔"""
+    if x > -2200 and z > 2000:
+        return '고읍·삼숭동'
+    if x < -2200 and z > 3500:
+        return '양주역 둘레'
+    if x < -1400 and z < -900 and x > -2600 or x < -2200 and x > -3700 and z < -1800:
+        return '덕정·고암동'
+    return '옥정신도시' if x > -2200 else '회천신도시·덕계동'
+
+
+def places():
+    s = open('okjeong/index.html', encoding='utf-8').read()
+    alias = {f[0]: f[5] for f in table(s, r'\[\["[^"\]]+","아파트",-?[\d.]+') if len(f) > 5 and isinstance(f[5], list)}
+    D = {}
+    for f in ('deal_map.json', 'pop_map.json'):
+        D.update({key(k): v[0].split()[0] for k, v in load(os.path.join(os.path.dirname(os.path.abspath(__file__)), f)).items() if isinstance(v, list) and v and isinstance(v[0], str)})
+    out = []
+    for a in table(s, r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+'):
+        if SKIP.search(a[0]):
+            continue
+        al = [t for t in alias.get(a[0], []) if key(t) != key(a[0])]
+        out.append({'name': a[0], 'slug': a[1], 'x': a[2], 'z': a[3], 'site': bool(a[5]), 'plan': '예정' in a[0], 'area': area(a[2], a[3]), 'dong': D.get(key(a[0]), ''), 'alias': [t for i, t in enumerate(al) if key(t) not in map(key, al[:i])]})
+    return out
+
+
+def photo(slug):
+    f = sorted(p for p in glob.glob(f'{OUT}/img/{slug}.*.jpg') if re.fullmatch(re.escape(slug) + r'\.\d+\.jpg', os.path.basename(p)))
+    return os.path.basename(f[-1])[:-4] if f else ''
+
+
+def facts(p, I, F, P):
+    k = key(p['name'])
+    i, f, q = I.get(k, {}), F.get(k, {}), P.get(k)
+    R, note = [], f.get('note', '')
+    hh = i.get('n') or f.get('hh')
+    if hh:
+        R.append(('세대수', f'{n(hh)}세대', note))
+    if i.get('sc'):
+        R.append(('가까운 초등학교' if i.get('pick') else '배정 초등학교', ' 또는 '.join(i['sc']),
+                  '공식 통학구역 자료에 아직 없는 단지라 가장 가까운 학교를 적었어요. 실제 배정은 교육지원청에 확인해 주세요.' if i.get('pick') else '통학구역 경계에 붙어 있어 동에 따라 다를 수 있어요. 교육지원청에 꼭 확인해 주세요.' if i.get('near') else ''))
+    if i.get('use'):
+        R.append(('입주 시작', f"{i['use'][:4]}년 {int(i['use'][4:6])}월쯤", '사용승인(살아도 된다는 허가)을 받은 달이에요'))
+    if i.get('st'):
+        R.append(('가까운 역', f"{i['st'][0]} 약 {i['st'][1]:.1f}km", '1호선 · 지도에서 곧게 잰 거리라 실제 길은 더 멀어요'))
+    if i.get('pk') and i.get('n'):
+        R.append(('주차', f"세대당 {i['pk'] / i['n']:.2f}대", ''))
+    if f.get('area') and f.get('hh') and f['cm'] + f['iv'] + f['rs']:
+        R.append(('관리비', f"한 집 평균 약 {(f['cm'] + f['iv'] + f['rs']) / f['hh'] / 1e4:.1f}만 원".replace('.0만', '만'), f"{f['ym'][:4]}년 {int(f['ym'][4:])}월분. 난방·전기·수도까지 더한 금액이에요"))
+    if q:
+        R.append(('사는 사람', ('약 ' + n(round(q[0] / 10) * 10) if q[1] else n(q[0])) + '명', '행정안전부 주민등록 인구 기준'))
+    if i.get('bld'):
+        R.append(('시공사', i['bld'], ''))
+    return R
+
+
+def deals(T, D):
+    if not T:
+        return ''
+
+    def cell(r, w=0):
+        if r is None:
+            return '<td class="no">자료 준비 중</td>'
+        if not r:
+            return '<td class="no">거래 없음</td>'
+        r = r[0]
+        v = f'{won(r[0])} / {won(r[1])}' if w else won(r[0])
+        tag = '' if not r[-1] else '<i>갱신</i>' if w else None
+        return f'<td><b>{v}</b>%s<small>{day(r[1 + w])}</small></td>' % (tag if tag is not None else '@@')
+    rows = ''
+    for t in T:
+        rows += f'<tr><th scope="row">{size(t)}</th>' + cell(t[2]).replace('@@', '<i>직거래</i>') + cell(t[3]).replace('@@', '<i>갱신</i>') + cell(t[4], 1) + '</tr>'
+    sold = any(t[2] is None or t[2] for t in T)
+    tips = [('' if sold else '이 단지는 매매 신고가 없어요. 임대 아파트라면 사고팔 수 없고, 임대료도 주변 시세와 다를 수 있어요. '),
+            ('<b>직거래</b>는 부동산을 거치지 않은 거래라 시세보다 쌀 수 있어요. ' if '직거래' in rows else ''), ('<b>갱신</b>은 살던 사람이 다시 맺은 계약이에요. ' if '갱신' in rows else '')]
+    return f'''<section><h2>최근 실거래가</h2>
+<table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
+<p>평형마다 가장 최근에 신고된 거래 한 건씩이에요. 월세는 보증금 / 한 달 월세예요. {''.join(tips)}</p>
+<p><time>{int(D['at'][4:6])}월 {int(D['at'][6:])}일</time>에 확인 · 출처 <a href="https://rt.molit.go.kr" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템</a></p></section>'''
+
+
+def shell(title, desc, url, img, alt, body, ld=''):
+    v = lambda f: hashlib.md5(open(f'{OUT}/{f}', 'rb').read()).hexdigest()[:8]
+    up = '../' if url.count('/') > BASE.count('/') + 1 else ''
+    return f'''<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{esc(title)}</title>
+<meta name="description" content="{esc(desc)}">
+<link rel="canonical" href="{url}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="{SITE}">
+<meta property="og:title" content="{esc(title.split(' | ')[0])}">
+<meta property="og:description" content="{esc(desc)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{BASE}{img}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{esc(alt)}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{up}../okjeong/icon-192.png">
+<link rel="stylesheet" href="{up}p.css?{v('p.css')}">
+<script defer src="{up}p.js?{v('p.js')}"></script>
+{ld}</head>
+<body>
+{body}
+</body>
+</html>
+'''
+
+
+def page(p, L, I, F, P, D):
+    name, slug, k = p['name'], p['slug'], key(p['name'])
+    R, T = facts(p, I, F, P), D['names'].get(k)
+    pre = (p['site'] or name in PRE) and not I.get(k, {}).get('use')
+    where = f"양주시 {p['dong']}" if p['dong'] else '양주시 ' + p['area']
+    stage = '분양 예정' if p['plan'] else '입주 전' if pre else ''
+    bits = [v if t == '세대수' else f'{t} {v}' for t, v, _ in R if t in ('세대수', '배정 초등학교', '가까운 초등학교', '입주 시작')]
+    desc = f"{where} {name}" + (f" ({stage})" if stage else '') + (': ' + ' · '.join(bits) if bits else '') + '. 3D 지도로 단지와 둘레를 둘러보세요.'
+    img = photo(slug)
+    near = sorted((q for q in L if q is not p and photo(q['slug'])), key=lambda q: math.hypot(q['x'] - p['x'], q['z'] - p['z']))[:4]
+    ty = (F.get(k) or {}).get('ty') or []
+    title = f'{name} | ' + ('실거래가·배정 초등학교·세대수' if T else '세대수·배정 초등학교' if any(t == '세대수' for t, _, _ in R) else '3D 지도·배정 초등학교' if any('초등' in t for t, _, _ in R) else '3D 지도')
+    body = f'''<header><a href="../" data-c="전체 목록 보기">양주 아파트 목록</a></header>
+<main>
+<h1>{esc(name)}</h1>
+<p class="w">{esc(where)}{f' <em>{stage}</em>' if stage else ''}</p>
+<figure><img src="../img/{img}.jpg" width="1200" height="630" alt="{esc(name)}을 3D 지도에서 내려다본 모습"><figcaption>3D 지도에서 찍은 그림이에요. 실제 모습과 조금 다를 수 있어요.</figcaption></figure>
+<p class="go"><a class="b" href="../../okjeong/#apt={slug}" data-c="지도로 보기">3D 지도에서 둘러보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>
+'''
+    if R:
+        body += '<section><h2>기본 정보</h2>\n<dl>' + ''.join(f'<div><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
+    if pre:
+        body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
+    elif not T:
+        body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
+    body += deals(T, D)
+    if len(ty) > 1:
+        body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
+    if p['alias']:
+        body += f'\n<p class="n">이렇게도 불러요: {esc(", ".join(p["alias"]))}</p>'
+    if near:
+        body += '\n<section><h2>가까운 단지</h2>\n<ul class="near">' + ''.join(f'<li><a href="../{q["slug"]}/" data-c="가까운 단지 고르기"><img src="../img/{photo(q["slug"])}.s.jpg" width="480" height="252" loading="lazy" alt="">{esc(q["name"])}</a></li>' for q in near) + '</ul></section>'
+    body += '\n</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 학구도의 공개 자료예요. 중요한 결정은 원래 자료에서 한 번 더 확인해 주세요.</footer>'
+    ld = {'@context': 'https://schema.org', '@type': 'ApartmentComplex', 'name': name, 'url': f'{BASE}apt/{slug}/', 'image': f'{BASE}apt/img/{img}.jpg', 'address': {'@type': 'PostalAddress', 'addressCountry': 'KR', 'addressRegion': '경기도', 'addressLocality': '양주시', **({'streetAddress': p['dong']} if p['dong'] else {})}}
+    if p['alias']:
+        ld['alternateName'] = p['alias']
+    return shell(title, desc, f'{BASE}apt/{slug}/', f'apt/img/{img}.jpg', name + ' 3D', body, '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n')
+
+
+def listing(L, I, F):
+    G = {}
+    for p in L:
+        G.setdefault(p['area'], []).append(p)
+    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n'
+    for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍·삼숭동', '양주역 둘레'):
+        q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
+        if q:
+            hh = lambda p: (I.get(key(p['name']), {}).get('n') or (F.get(key(p['name'])) or {}).get('hh'))
+            small = lambda p: '분양 예정' if p['plan'] else '입주 전' if (p['site'] or p['name'] in PRE) and not I.get(key(p['name']), {}).get('use') else f'{n(hh(p))}세대' if hh(p) and not (F.get(key(p['name'])) or {}).get('note') else ''
+            body += f'<section><h2>{g}</h2>\n<ul class="near">' + ''.join(f'<li><a href="{p["slug"]}/" data-c="목록에서 고르기"><img src="img/{photo(p["slug"])}.s.jpg" width="480" height="252" loading="lazy" alt="">{esc(p["name"])}<small>{small(p)}</small></a></li>' for p in q) + '</ul></section>\n'
+    img = photo('detre') or photo(L[0]['slug'])
+    return shell(f'양주 아파트 목록 | 옥정·회천·덕정·고읍 {len(L)}곳', '옥정신도시, 회천신도시, 덕정, 고읍, 양주역 둘레 아파트의 3D 사진과 세대수, 배정 초등학교, 최근 실거래가를 모았어요.', f'{BASE}apt/', f'apt/img/{img}.jpg', '양주 아파트 3D', body + '</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 학구도의 공개 자료예요.</footer>')
+
+
+def save(f, t):
+    """날짜 말고 바뀐 것이 있거나 7일이 지났으면 씀. 돌려줌 = 1이면 씀"""
+    cut = lambda s: re.sub(r'<time>[^<]*</time>', '', s)
+    if os.path.exists(f):
+        o = open(f, encoding='utf-8').read()
+        if o == t:
+            return 0
+        m = re.search(r'<time>(\d+)월 (\d+)일</time>', o)
+        if m and cut(o) == cut(t):
+            w = dt.date(NOW.year, int(m[1]), int(m[2]))
+            w = w.replace(year=NOW.year - 1) if w > NOW.date() else w
+            if (NOW.date() - w).days < 7:
+                return 0
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    open(f, 'w', encoding='utf-8').write(t)
+    return 1
+
+
+def main():
+    L = places()
+    if '--need' in sys.argv:
+        want = set(sys.argv[sys.argv.index('--need') + 1:])
+        print(json.dumps({p['slug']: int(p['plan']) for p in L if p['slug'] in want or not photo(p['slug'])}))
+        return
+    get = lambda f: load(f'okjeong/{f}.json')
+    I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
+    I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
+    no = [p['name'] for p in L if not photo(p['slug'])]
+    if no:
+        print('사진이 없어 이번에 뺀 곳:', no)
+    L = [p for p in L if photo(p['slug'])]
+    new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D))}
+    top = save(f'{OUT}/index.html', listing(L, I, F))
+    old = dict(re.findall(r'<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>', open('sitemap.xml', encoding='utf-8').read())) if os.path.exists('sitemap.xml') else {}
+    today, rows = NOW.strftime('%Y-%m-%d'), []
+    for u, ch in [(BASE + 'okjeong/', 0), (BASE + 'apt/', top), *((f'{BASE}apt/{p["slug"]}/', p['slug'] in new) for p in L)]:
+        rows.append(f'<url><loc>{u}</loc><lastmod>{today if ch or u not in old else old[u]}</lastmod></url>')
+    open('sitemap.xml', 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + '\n'.join(rows) + '\n</urlset>\n')
+    print('단지', len(L), '곳, 새로 쓴 페이지', len(new))
+
+
+if __name__ == '__main__':
+    main()
