@@ -1,29 +1,37 @@
-/* 소개 페이지의 거주 점수(2026-12-25). 이 파일은 틀이고, page.py가 아래 두 자리를 채워 apt/live.js로 내보냄.
+/* 소개 페이지의 등수와 점수(2026-12-25). 이 파일은 틀이고, page.py가 아래 두 자리를 채워 apt/live.js로 내보냄.
+   - 보이는 것(2026-12-25 사용자): 지도 아파트 창 위쪽의 등수, 거주 점수, 아이와 살기 점수만. 까닭은 '상세보기'를 누르면 지도에서 그 칸이 바로 열림(주소 #apt=…&tab=…, 지도의 deep/block.html이 읽음)
    - 계산식을 따로 적지 않음: 지도(okjeong/index.html)에 들어 있는 점수·순위·아이와 살기·학교·이름 검색 코드를 글자 그대로 떼어 와 돌림 → 지도의 아파트 창과 늘 같은 숫자. 지도를 게시하면 page.yml이 다시 떼어 옴
    - 자료(kid·info·fee·pop·deal.json)는 페이지를 열 때마다 새로 확인해서 받음
-   - 떼어 온 코드는 지도의 단추와 창도 만지려 하므로 아무 일도 안 하는 가짜 화면(FAKE)을 줌. 점수 글은 지도 창의 '거주 점수' 칸이 쓰는 함수(tab)가 만든 것을 그대로 씀 */
+   - 떼어 온 코드는 지도의 단추와 창도 만지려 하므로 아무 일도 안 하는 가짜 화면(FAKE)을 줌 */
 {
   const APT = /*@APT*/[]/*@APT_E*/;
+  /* 등수마다 지도에서 열 칸. 새 등수가 생겼는데 여기 없으면 기본 정보 칸 */
+  const TAB = { deal: 'price', top: 'price', fee: 'fee', kid: 'pop', age: 'pop' };
   const make = fetch => {
     const FAKE = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined : FAKE, set: () => true, apply: () => FAKE, construct: () => FAKE });
-    const none = () => {}, key = t => t.replace(/\s+/g, '').toLowerCase(); let tab = null;
-    const window = { __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: (k, f) => { if (k === 'live') tab = f; } };
+    const none = () => {}, key = t => t.replace(/\s+/g, '').toLowerCase();
+    const window = { __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: none };
     ((window, document, fetch, addEventListener, dispatchEvent, requestAnimationFrame, matchMedia, localStorage, location) => {
 /*@CODE*/
     })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE);
-    return { all: () => window.__live.all(), draw: (el, name) => tab(el, name) };
+    /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), kid 나이대별 점수} */
+    const one = async name => {
+      const [R, A, K] = await Promise.all([window.__rank.marks(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
+      return { rank: R.map(r => ({ t: r.t, tab: TAB[r.k] || 'info' })), live: q && q.s != null ? { s: q.s, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+    };
+    return { one, all: () => window.__live.all(), kids: () => window.__kid.all() };
   };
   if (typeof document === 'undefined') module.exports = { make, APT };   // 검사용(page_live_check.js)
   else {
-    const box = document.getElementById('lv'), name = box && box.dataset.n;
+    const box = document.getElementById('lv');
     if (box) (async () => {
-      const M = make((f, o) => fetch('../../okjeong/' + f, o)), q = (await M.all())[name];
-      if (!q || q.s == null) { box.remove(); return; }   // 짓는 중이거나 자료가 모자란 곳은 칸을 뺌
-      const d = document.createElement('div'); await M.draw(d, name);
-      const more = document.createElement('details'), s = document.createElement('summary'), h = d.querySelector('.lvH'); s.textContent = '점수를 매기는 법'; s.dataset.c = '거주 점수 매기는 법'; more.append(s);
-      while (h.nextSibling) more.append(h.nextSibling); h.remove();
-      const p = document.createElement('p'); p.textContent = '이 페이지를 열 때마다 최신 자료로 다시 계산해요. 3D 지도의 아파트 창과 같은 점수예요.';
-      box.querySelector('.lvW').remove(); box.append(...d.childNodes, p, more); box.classList.add('ok'); box.hidden = false;
-    })().catch(e => { console.warn('거주 점수', e); box.classList.add('ok'); const w = box.querySelector('.lvW'); if (w) w.textContent = '점수를 불러오지 못했어요. 잠시 뒤 페이지를 다시 열어 주세요.'; });
+      const q = await make((f, o) => fetch('../../okjeong/' + f, o)).one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
+      const url = t => `../../okjeong/#apt=${box.dataset.s}&tab=${t}`, more = '<span class="lvB">상세보기 ›</span>';
+      box.querySelector('.lvW').outerHTML = q.rank.map(r => `<a class="lvR" href="${url(r.tab)}" data-c="등수 상세보기"><b>🏆 ${r.t}</b>${more}</a>`).join('')
+        + (q.live ? `<a class="lvR lvL" href="${url('live')}" data-c="거주 점수 상세보기"><span>🏡 거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<small>${q.live.place}</small>` : ''}</span>${more}</a>` : '')
+        + (q.kid.length ? `<h3>👶 아이와 살기 점수</h3><div class="lvK">${q.kid.map((k, i) => `<a href="${url('kid' + i)}" data-c="아이와 살기 상세보기"><span>${k.t}</span>${k.s == null ? '<b class="no">자료 없음</b>' : `<b>${k.s}점</b>`}${k.est && k.s != null ? '<small>예상</small>' : ''}${more}</a>`).join('')}</div>` : '')
+        + '<p>참고용 점수예요. 상세보기를 누르면 3D 지도에서 이유를 볼 수 있어요.</p>';
+      box.classList.add('ok'); box.hidden = false;
+    })().catch(e => { console.warn('등수와 점수', e); box.classList.add('ok'); const w = box.querySelector('.lvW'); if (w) w.textContent = '점수를 불러오지 못했어요. 잠시 뒤 페이지를 다시 열어 주세요.'; });
   }
 }

@@ -3,7 +3,7 @@
 자료: 지도의 바로가기 표와 이름 검색 목록(okjeong/index.html), info.json·deal.json·fee.json·pop.json. 새로 받는 것은 없음.
 - 새 단지: 할 일 없음. 지도에 올라가면 page.yml이 3D 사진을 찍고(page_shot.js) 페이지를 만듦. 시세·관리비가 나중에 들어오면 다음 날 저절로 붙음
 - python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
-- 거주 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
+- 등수와 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
 - 날짜만 바뀐 페이지는 7일 동안 다시 쓰지 않음(저장소가 날마다 백여 개씩 바뀌지 않게)
 - 사진을 다시 찍으면 파일 이름의 날짜가 바뀜(카카오톡·네이버가 옛 사진을 기억하기 때문)
 """
@@ -194,9 +194,9 @@ def page(p, L, I, F, P, D):
 <figure><img src="../img/{img}.jpg" width="1200" height="630" alt="{esc(name)}을 3D 지도에서 내려다본 모습"><figcaption>3D 지도에서 찍은 그림이에요. 실제 모습과 조금 다를 수 있어요.</figcaption></figure>
 <p class="go"><a class="b" href="../../okjeong/#apt={slug}" data-c="지도로 보기">3D 지도에서 둘러보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>
 '''
+    body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐
     if R:
         body += '<section><h2>기본 정보</h2>\n<dl>' + ''.join(f'<div><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
-    body += f'<section id="lv" data-n="{esc(name)}"{" hidden" if pre else ""}><h2>거주 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐
     if pre:
         body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T:
