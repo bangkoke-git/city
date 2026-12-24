@@ -128,7 +128,7 @@ def match(T, new, homes):
 
 
 def clubs():
-    """양주시 경로당 가운데 이름이 '덕정2통'처럼 통 번호인 것 → [(법정동, 통, 이름과 주소, 경도, 위도)]"""
+    """양주시 경로당 가운데 이름이 '덕정2통'처럼 통 번호인 것 → [(법정동, 통, 이름과 주소, 경도, 위도)]. 자리가 안 적힌 곳은 경위도 0"""
     ua = {'User-Agent': 'Mozilla/5.0', 'Referer': f'https://www.data.go.kr/data/{CLUBS}/fileData.do'}
     o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=60).read()
@@ -143,34 +143,45 @@ def clubs():
     out = []
     for x in csv.DictReader(io.StringIO(t)):
         m = re.search(r'([가-힣]{2,3})(\d+)통', x['경로당명'])
-        if m and m[1] + '동' in DONG and x['위도'] and x['경도']:
-            out.append((m[1] + '동', int(m[2]), norm(x['경로당명'] + x['도로명주소']), float(x['경도']), float(x['위도'])))
+        if m and m[1] + '동' in DONG:
+            out.append((m[1] + '동', int(m[2]), norm(x['경로당명'] + x['도로명주소']), float(x['경도'] or 0), float(x['위도'] or 0)))
     return out
+
+
+def hints(n, at, C):
+    """단지 n(자리 at)의 통일 것 같은 {(법정동, 통)}과 근거('이름', 자리가 안 적혀 이름만 본 '이름만', '자리'). 주소에 단지 이름이 적힌 경로당(600m 안)이 먼저, 없으면 가장 가까운 경로당(130m 안)"""
+    w = n.split()
+    words = [k for k in (''.join(w[i:]) for i in range(len(w))) if len(k) > 4 or len(k) == 4 and not k[0].isdigit()]
+    far = lambda c: math.hypot((c[3] - at[0]) * 88200, (c[4] - at[1]) * 111000)
+    named = [c for c in C if any(k in c[2] for k in words) and (not c[3] or far(c) < 600)]
+    near = min(C, key=far)
+    return {c[:2] for c in named or [near] if named or far(near) < 130}, '자리' if not named else '이름' if all(c[3] for c in named) else '이름만'
 
 
 def old_homes(homes, C, pos, M, used):
     """옛 아파트의 통 찾기. homes {이름: 세대수}, C = clubs(), pos {이름: (경도, 위도)}, M = 여러 달의 {'법정동 행정동': {통 또는 '통-반': [인구, 세대수]}}
-    주소에 단지 이름이 적힌 경로당(600m 안)의 통을 먼저 보고, 없으면 가장 가까운 경로당(130m 안)의 통을 봄. 세대수가 맞는 짝이 하나뿐일 때만 이음.
-    used = 이미 다른 단지가 쓰는 {('법정동 행정동', 통)}"""
+    hints()의 통 가운데 네 해 동안 세대수가 맞는 짝이 하나뿐일 때만 이음. used = 이미 다른 단지가 쓰는 {('법정동 행정동', 통)}"""
     found = {}
     for n, hh in homes.items():
-        w = n.split()
-        words = [k for k in (''.join(w[i:]) for i in range(len(w))) if len(k) > 4 or len(k) == 4 and not k[0].isdigit()]
-        d = lambda c: math.hypot((c[3] - pos[n][0]) * 88200, (c[4] - pos[n][1]) * 111000)
-        near = sorted(C, key=d)
-        named = {c[:2] for c in near if d(c) < 600 and any(k in c[2] for k in words)}
-        size = lambda T, g, ks: sum(T.get(g, {}).get(k, (0, 0))[1] for k in ks)
-        fits = lambda g, ks, hi=1.03: all(0.9 * hh <= size(T, g, ks) <= hi * hh for T in M)
+        tips, why = hints(n, pos[n], C)
+        fits = lambda g, ks, hi=1.03: all(0.9 * hh <= sum(T.get(g, {}).get(k, (0, 0))[1] for k in ks) <= hi * hh for T in M)
         hit = []
-        for dong in {c[0] for c in named} or {c[0] for c in near[:1] if d(c) < 130}:
-            ts = sorted(t for q, t in named if q == dong) or [near[0][1]]
-            for g in (g for g in M[0] if g.startswith(dong + ' ') and all(t in M[0][g] and (g, t) not in used for t in ts)):
-                bans = [sorted((k for k in M[0][g] if str(k).startswith(f'{t}-') and not k.endswith('-0')), key=lambda k: int(k.split('-')[1])) for t in ts]
-                own = [ts] if fits(g, ts) else [b[i:j] for b in bans for i in range(len(b)) for j in range(i + 1, len(b) + 1) if fits(g, b[i:j])]
-                hit += [[g, *ks] for ks in own or ([ts] if named and fits(g, ts, 1.6) else [])]
+        for dong in {d for d, t in tips}:
+            ts = sorted(t for d, t in tips if d == dong)
+            for g in M[0]:
+                if not g.startswith(dong + ' ') or any(t not in M[0][g] or (g, t) in used for t in ts):
+                    continue
+                off = {t: abs(a[1] - hh) for t, a in M[0][g].items() if isinstance(t, int) and (g, t) not in used}
+                own = [ts] if fits(g, ts) and (why != '이름만' or off[ts[0]] == min(off.values())) else []   # 목록의 통 번호가 옛것인 곳이 있어, 이름만 봤으면 세대수가 가장 가까운 통일 때만
+                for t in () if own or why == '이름만' else ts:   # 통에 옆집이 섞였으면 번호가 이어지는 반 묶음으로
+                    b = sorted(int(k.split('-')[1]) for k in M[0][g] if str(k).startswith(f'{t}-'))
+                    runs = [[f'{t}-{k}' for k in b[i:j]] for i in range(len(b)) for j in range(i + 1, len(b) + 1)]
+                    own += [ks for ks in runs if fits(g, ks)]
+                hit += [[g, *ks] for ks in own or ([ts] if why == '이름' and fits(g, ts, 1.6) else [])]
         if len(hit) == 1:
             found[n] = hit[0]
-        print('옛 아파트', n, hh, '→', hit or '못 찾음')
+        if tips:
+            print('옛 아파트', n, hh, '→', hit or f'{sorted(tips)}과 세대수가 안 맞음')
     return found
 
 
@@ -211,7 +222,7 @@ def find_old(todo, U, ym, used):
         import info
         pos, C = info.places(), clubs()
         todo = {n: h for n, h in todo.items() if n in pos}
-        dongs = {c[0] for c in C for n in todo if math.hypot((c[3] - pos[n][0]) * 88200, (c[4] - pos[n][1]) * 111000) < 600}
+        dongs = {d for n in todo for d, t in hints(n, pos[n], C)[0]}
         M = [U]
         for y in (back(ym, n) for n in (12, 24, 36, 48)) if dongs else ():
             if y < '202210':   # 정부 자료가 시작된 달
