@@ -17,15 +17,15 @@ class No(Exception):
     pass
 
 
-def call(url, env, name, read, **q):
+def call(url, env, name, read, tries=7, wait=40, **q):
     k = urllib.parse.unquote(os.environ.get(env, '')).strip(); err = ''
     if not k:
         raise No('인증키가 아직 없음')
     u = url + '?' + urllib.parse.urlencode({**q, name: k})
-    for n in range(7):   # 정부 서버가 잠깐씩 연결이 안 되는 때가 있어 쉬었다가 다시(모두 6분쯤)
+    for n in range(tries):   # 정부 서버가 잠깐씩 연결이 안 되는 때가 있어 쉬었다가 다시(모두 6분쯤)
         time.sleep(n * 15)
         try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=40) as r:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=wait) as r:
                 return read(r.read())
         except No as e:
             err = str(e)
@@ -33,6 +33,7 @@ def call(url, env, name, read, **q):
             err = f'HTTP {e.code}'
         except Exception as e:   # 주소에 인증키가 들어 있으므로 오류 글은 종류만 적음
             err = type(e).__name__
+        print(f'  {n + 1}번째 {err}', flush=True)
     raise No(err)
 
 
@@ -93,14 +94,15 @@ def hosp(ped, baby, bld, A={}):
 
 
 def keep(old, bld, L):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현원] → kid.json 줄
-    was = {r[0]: r for r in old}; out = []
+    base = lambda n: re.sub(r'^공립|\s', '', n)   # '공립 해밀어린이집' = '해밀어린이집'
+    was = {base(r[0]): r for r in old}; out = []
     for n, tel, la, lo, t, c, u in L:
         try:
             x, z = place(float(la), float(lo)); b = near(bld, x, z)
         except ValueError:
             x = z = None; b = 0
-        if n in was:
-            _, _, x, z, b = was[n][:5]
+        if base(n) in was:   # 자리와 건물은 손으로 맞춰 둔 것을 그대로
+            _, _, x, z, b = was[base(n)][:5]
         if x is None or inside(x, z):
             out.append([n, tel, x, z, b, t, c, u])
     return sorted(out, key=lambda r: r[0])
@@ -182,7 +184,7 @@ def academy(old, bld):
 def acad(L, A, bld):   # 공부(보습·종합·외국어)와 예체능만. 직업 학원·독서실 등은 뺌
     out = []
     for i in L:
-        r = i.get('REALM_SC_NM') or ''; t = '교과' if re.search('입시|종합|국제', r) else '예체능' if re.search('예능|기예', r) else ''; p = A.get(way(i.get('FA_RDNMA')))
+        r = i.get('REALM_SC_NM') or ''; t = '교과' if re.search('입시|종합|국제', r) or '기타' in r and re.search('수학|영어|국어|논술', i['ACA_NM']) else '예체능' if re.search('예능|기예', r) or '기타' in r and re.search('바둑|공예|연극|서예|뮤지컬|연기', i['ACA_NM'] + (i.get('LE_CRSE_NM') or '')) else ''; p = A.get(way(i.get('FA_RDNMA')))
         if not t or i.get('REG_STTUS_NM') != '개원':
             continue
         x, z = place(*p) if p else (None, None)
@@ -193,9 +195,14 @@ def acad(L, A, bld):   # 공부(보습·종합·외국어)와 예체능만. 직�
 
 
 def daycare(old, bld):
-    L = call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), arcode='41630')   # stcode(어린이집 하나)를 함께 보내면 빈 응답이 옴
+    L, why = [], []
+    for o in ({}, {'stcode': ''}):   # 설명서 예시는 빈 stcode를 함께 보냄. 어느 쪽이 되는지 몰라 차례로(양주시 전체라 답이 느릴 수 있어 오래 기다림)
+        try:
+            L = L or call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), tries=2, wait=150, arcode='41630', **o) or why.append('빈 응답') or []
+        except No as e:
+            why.append(str(e))
     if not L:
-        raise No('빈 응답')
+        raise No(' / '.join(why))
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
     L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '')]   # 쉬거나 문 닫은 곳은 뺌
