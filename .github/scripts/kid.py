@@ -1,73 +1,140 @@
-"""'아이와 살기'의 소아과·야간 어린이병원(이름·전화·진료 시간·자리)을 국립중앙의료원 병의원 찾기 서비스에서 받아 okjeong/kid.json에 적음(kid.yml이 한 주에 한 번).
-kid.json = {at: 확인한 날, h: [[이름, 전화, [월~일·공휴일 '0900-1800' 또는 ''], 달빛어린이병원 1/0, 이름에 소아·어린이가 든 소아과 1/0, x, z(지도 화면 m), 주소, 건물 또는 0]]}
-건물 = kid_bld.json의 한 줄 [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph](지도에 지어진 상가만 있음). 0이면 지도에 없는 곳이라 이름과 거리만 보임. 인증키는 찍지 않음"""
-import datetime, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+"""'아이와 살기'(kid/block.html)의 자료 okjeong/kid.json을 새로 받음(kid.yml이 한 주에 한 번). 하나가 안 받아지면 그 칸만 옛 자료를 그대로 둠.
+kid.json = {at: {h·k·c·d: 언제 자료인지},
+  h 소아과: [[이름, 전화, x, z, 건물, 주소, [월~일·공휴일 '0900-1800' 또는 ''], 달빛어린이병원 1/0, 이름에 소아·어린이가 들었는지 1/0]],
+  k 유치원 · c 어린이집 · d 돌봄센터: [[이름, 전화, x, z, 건물, 갈래, 정원, 다니는 아이(모르면 null)]]}
+x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph], 지도에 없는 건물이면 0.
+병원 건물은 kid_bld.json(지도에 지어진 상가)에서 찾음. 유치원·어린이집은 이름이 같으면 앞 자료의 자리를 그대로 씀(단지 안 건물까지 맞춰 둔 것).
+병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
+import datetime, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
-API = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'
-PED = re.compile('소아|아동|어린이|키즈')
+PED = re.compile('소아|아동|어린이|키즈'); TODAY = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime('%Y%m%d')
+BOX = (-4900, 1500, -2900, 6200)   # 지도가 있는 범위(x, x, z, z)
 
 
-def get(op, **q):
-    key = urllib.parse.unquote(os.environ.get('DATA_GO_KR_KEY', '')); err = ''
-    u = API + op + '?' + urllib.parse.urlencode({'Q0': '경기도', 'Q1': '양주시', 'numOfRows': '500', 'pageNo': '1', **q, 'serviceKey': key})
+class No(Exception):
+    pass
+
+
+def call(url, key, name, read, **q):
+    k = urllib.parse.unquote(os.environ.get(key, '')).strip(); err = ''
+    if not k:
+        raise No('인증키가 아직 없음')
+    u = url + '?' + urllib.parse.urlencode({**q, name: k})
     for n in range(7):   # 정부 서버가 잠깐씩 연결이 안 되는 때가 있어 쉬었다가 다시(모두 6분쯤)
         time.sleep(n * 15)
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=40) as r:
-                t = ET.fromstring(r.read())
-            if t.findtext('.//resultCode') == '00':
-                return [{c.tag: (c.text or '').strip() for c in i} for i in t.iter('item')]
-            err = t.findtext('.//resultCode') or '응답 모양이 다름'
+                return read(r.read())
+        except No as e:
+            err = str(e)
         except urllib.error.HTTPError as e:
             err = f'HTTP {e.code}'
         except Exception as e:   # 주소에 인증키가 들어 있으므로 오류 글은 종류만 적음
             err = type(e).__name__
-    sys.exit(f'{op}: 받지 못함({err})')
+    raise No(err)
 
 
-def fetch():
-    return {'ped': get('getHsptlMdcncListInfoInqire', QD='D002'), 'baby': get('getBabyListInfoInqire')}
+def rows(tag, code=None, ok='00'):
+    def read(b):
+        t = ET.fromstring(b)
+        if code and t.findtext('.//' + code) != ok:
+            raise No('응답 ' + str(t.findtext('.//' + code)))
+        return [{c.tag: (c.text or '').strip() for c in i} for i in t.iter(tag)]
+    return read
 
 
 def place(lat, lon):   # 경위도 → 지도 화면 m (info.py의 식을 거꾸로)
     a, b, c, d = 1.13349948e-05, 1.5142815e-07, 1.07527562e-07, -9.03342545e-06; p, q = lon - 127.093049132, lat - 37.824569705; D = a * d - b * c
-    return (p * d - b * q) / D, (a * q - c * p) / D
+    return round((p * d - b * q) / D), round((a * q - c * p) / D)
 
 
-def hours(i):
-    f = lambda v: v.zfill(4) if v and v.isdigit() else ''
-    return [f'{s}-{e}' if s and e else '' for s, e in ((f(i.get(f'dutyTime{k}s', '')), f(i.get(f'dutyTime{k}c', ''))) for k in range(1, 9))]
+inside = lambda x, z: BOX[0] < x < BOX[1] and BOX[2] < z < BOX[3]
 
 
-def build(raw, bld):
-    night = {i['hpid']: i for i in raw['baby'] if i.get('dutyAddr', '').startswith('경기도 양주시')}; seen, out = set(), []
-    for i in [*night.values(), *raw['ped']]:
-        if i['hpid'] in seen or not i.get('dutyAddr', '').startswith('경기도 양주시') or not i.get('wgs84Lat') or not i.get('wgs84Lon'):   # '양주시'로 찾으면 남양주시도 나옴
-            continue
-        seen.add(i['hpid']); x, z = place(float(i['wgs84Lat']), float(i['wgs84Lon'])); n = i['dutyName']
-        b = min(range(len(bld)), key=lambda k: gap(bld[k], x, z), default=-1)
-        if b >= 0 and gap(bld[b], x, z) > 12:
-            b = -1
-        out.append([n, i.get('dutyTel1', ''), hours(i), int(i['hpid'] in night), int(bool(PED.search(n)) or i['hpid'] in night), round(x), round(z), re.sub(r'^경기도 양주시 ', '', i['dutyAddr']), bld[b] if b >= 0 else 0])
-    return sorted(out, key=lambda r: (-r[3], -r[4], r[0]))
-
-
-def gap(b, x, z):   # 건물 네모(가운데 x, z, 가로 반, 세로 반, 돈 각)까지 거리 m
-    import math
+def gap(b, x, z):   # 건물 네모까지 거리 m
     c, s = math.cos(b[4]), math.sin(b[4]); u, v = (x - b[0]) * c + (z - b[1]) * s, -(x - b[0]) * s + (z - b[1]) * c
     return math.hypot(max(0, abs(u) - b[2]), max(0, abs(v) - b[3]))
 
 
+def near(bld, x, z, m=12):
+    b = min(bld, key=lambda b: gap(b, x, z), default=None)
+    return b if b and gap(b, x, z) <= m else 0
+
+
+def hospital(old, bld):
+    url = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'; q = dict(Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1')
+    get = lambda op, **o: [i for i in call(url + op, 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), **q, **o) if i.get('dutyAddr', '').startswith('경기도 양주시') and i.get('wgs84Lat') and i.get('wgs84Lon')]   # '양주시'로 찾으면 남양주시도 나옴
+    return hosp(get('getHsptlMdcncListInfoInqire', QD='D002'), get('getBabyListInfoInqire'), bld)
+
+
+def hosp(ped, baby, bld):
+    f = lambda v: v.zfill(4) if v and v.isdigit() else ''
+    hours = lambda i: [f'{s}-{e}' if s and e and s != e else '' for s, e in ((f(i.get(f'dutyTime{k}s', '')), f(i.get(f'dutyTime{k}c', ''))) for k in range(1, 9))]
+    night = {i['hpid'] for i in baby}; L = list({i['hpid']: i for i in [*baby, *ped]}.values()); out = []
+    road = lambda i: (lambda m: (m.group(1), int(m.group(2))) if m else None)(re.search(r'(\S*(?:로|길)) (\d+)', i['dutyAddr'][8:])); at = {i['hpid']: place(float(i['wgs84Lat']), float(i['wgs84Lon'])) for i in L}
+    fix = {}
+    for i in L:   # 자료의 좌표가 엉뚱한 곳(몇 km)인 병원이 있음 → 같은 길에서 번지가 가까운 이웃 둘 이상과 멀리 떨어졌으면 이웃 자리로
+        r = road(i); N = sorted((abs(road(j)[1] - r[1]), at[j['hpid']]) for j in L if j is not i and road(j) and r and road(j)[0] == r[0] and abs(road(j)[1] - r[1]) <= 30)
+        if len(N) > 1 and sum(math.dist(p, at[i['hpid']]) > 700 for _, p in N) > len(N) / 2:
+            fix[i['hpid']] = (N[0][1], N[0][0] == 0)
+    for i in L:
+        (x, z), same = fix.get(i['hpid'], (at[i['hpid']], True)); n = i['dutyName']
+        if inside(x, z):
+            out.append([n, i.get('dutyTel1', ''), x, z, near(bld, x, z) if same else 0, re.sub(r'\s+', ' ', i['dutyAddr'][8:]).strip(), hours(i), int(i['hpid'] in night), int(bool(PED.search(n)) or i['hpid'] in night)])
+    return sorted(out, key=lambda r: (-r[7], -r[8], r[0])), TODAY
+
+
+def keep(old, bld, L):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현원] → kid.json 줄
+    was = {r[0]: r for r in old}; out = []
+    for n, tel, la, lo, t, c, u in L:
+        try:
+            x, z = place(float(la), float(lo)); b = near(bld, x, z)
+        except ValueError:
+            x = z = None; b = 0
+        if n in was:
+            _, _, x, z, b = was[n][:5]
+        if x is None or inside(x, z):
+            out.append([n, tel, x, z, b, t, c, u])
+    return sorted(out, key=lambda r: r[0])
+
+
+num = lambda v: int(v) if str(v).strip().isdigit() else None
+
+
+def kinder(old, bld):
+    J = call('https://e-childschoolinfo.moe.go.kr/api/notice/basicInfo2.do', 'KINDER_KEY', 'key', json.loads, sidoCode='41', sggCode='41630', pageCnt='200', currentPage='1')
+    L = J.get('kinderInfo') or []
+    if '--raw' in sys.argv:
+        print({k: v for k, v in J.items() if k != 'kinderInfo'}); print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('kindername', 'establish', 'telno', 'addr', 'prmstfcnt', 'ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt', 'lttdcdnt', 'lngtcdnt', 'opertime', 'pbnttmng')] for i in L], ensure_ascii=False))
+    T = lambda i: '초등학교 병설' if '병설' in i.get('establish', '') else '공립 단설' if '공립' in i.get('establish', '') or '단설' in i.get('establish', '') else '사립'
+    out = keep(old, bld, [(re.sub(r'\s', '', i['kindername']), i.get('telno') or '', i.get('lttdcdnt'), i.get('lngtcdnt'), T(i), num(i.get('prmstfcnt')), sum(num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt'))) for i in L])
+    return out, max((str(i.get('pbnttmng') or '') for i in L), default='')
+
+
+def daycare(old, bld):
+    L = call('http://api.childcare.go.kr/mediate/rest/cpmsapi030/cpmsapi030/request', 'CHILDCARE_KEY', 'key', rows('item'), arcode='41630', stcode='')
+    if '--raw' in sys.argv:
+        print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
+    L = [i for i in L if i.get('crstatusname', '정상') in ('정상', '재개', '')]
+    out = keep(old, bld, [(i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집', i.get('crtelno') or '', i.get('la'), i.get('lo'), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L])
+    return out, TODAY
+
+
 if __name__ == '__main__':
-    raw = fetch()
-    if '--raw' in sys.argv:   # 받은 그대로 보기(시험용)
-        print(json.dumps(raw, ensure_ascii=False)); sys.exit()
-    h = build(raw, json.load(open(BLD, encoding='utf-8')))
-    old = json.load(open(OUT, encoding='utf-8')) if os.path.exists(OUT) else {'h': []}
-    if sum(r[4] for r in h) < max(3, sum(r[4] for r in old['h']) * .6):
-        sys.exit(f'병원이 갑자기 줄어 적지 않음({len(h)}곳)')
-    if h == old['h']:
-        print('바뀐 것 없음'); sys.exit()
-    json.dump({'at': (datetime.datetime.utcnow() + datetime.timedelta(hours=9)).strftime('%Y%m%d'), 'h': h}, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{len(h)}곳 적음')
+    load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
+    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': []}); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]
+    for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집')):
+        if only and k not in only:
+            continue
+        try:
+            L, at = f(D[k], bld)
+            if len(L) < max(3, len(D[k]) * .7):
+                raise No(f'갑자기 줄어 적지 않음({len(L)}곳)')
+            if L != D[k]:
+                D[k], D['at'][k] = L, at
+            print(f'{name} {len(L)}곳')
+        except No as e:
+            print(f'{name}: {e} → 앞 자료를 그대로 둠')
+    if json.dumps(D, ensure_ascii=False) != was and '--raw' not in sys.argv:
+        json.dump(D, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('적음')

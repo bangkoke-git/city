@@ -11,6 +11,6 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/kid.py --raw
+      - run: python3 .github/scripts/kid.py --raw k
         env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          KINDER_KEY: ${{ secrets.KINDER_KEY }}
