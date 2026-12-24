@@ -2,17 +2,16 @@ import os, sys
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pop
-def allp(op, ym):
-    r = []
-    for p in (1, 2, 3):
-        it = pop.fetch(op, pop.DONG['덕정동'], ym, p); r += it
-        if len(it) < 100: break
-    return [x for x in r if x.get('dongNm') == '회천1동' and str(x.get('tong') or '') in '1 2 5 7 8'.split()]
-yms = ['202210', '202304', '202310', '202404', '202410', '202504', '202510', '202604', '202611']
-with ThreadPoolExecutor(5) as ex:
-    A = ex.submit(allp, pop.AGE, '202611'); H = list(ex.map(lambda y: allp(pop.HH, y), yms))
+yms = ['202411', '202505', '202511', '202605', '202611']
+def one(a):
+    cd, ym = a; r = []; p = 1
+    while True:
+        it = pop.fetch(pop.HH, cd, ym, p); r += it
+        if len(it) < 100: return ym, r
+        p += 1
 S = {}
-for y, r in zip(yms, H):
-    for x in r: S.setdefault((int(x['tong']), int(x['ban'] or 0)), {})[y] = f"{x['hhCnt']}/{x['totNmprCnt']}"
-for k in sorted(S): print('R', *k, *[S[k].get(y, '-') for y in yms])
-for x in A.result(): print('A', x['tong'], x['ban'], *pop.bands(x))
+with ThreadPoolExecutor(6) as ex:
+    for ym, r in ex.map(one, [(c, y) for c in pop.DONG.values() for y in yms]):
+        for x in r:
+            if str(x.get('tong') or '').isdigit() and str(x.get('ban') or '').isdigit(): S.setdefault((x['stdgNm'] + ' ' + x['dongNm'], int(x['tong']), int(x['ban'])), {})[ym] = (x['hhCnt'], x['totNmprCnt'])
+for k in sorted(S): print('R', '|'.join(map(str, k)), *['/'.join(map(str, S[k].get(y, (0, 0)))) for y in yms])
