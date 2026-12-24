@@ -168,7 +168,7 @@ def page(p, L, I, F, P, D):
     near = sorted((q for q in L if q is not p and photo(q['slug'])), key=lambda q: math.hypot(q['x'] - p['x'], q['z'] - p['z']))[:4]
     ty = (F.get(k) or {}).get('ty') or []
     title = f'{name} | ' + ('실거래가·배정 초등학교·세대수' if T else '세대수·배정 초등학교' if any(t == '세대수' for t, _, _ in R) else '3D 지도·배정 초등학교' if any('초등' in t for t, _, _ in R) else '3D 지도')
-    body = f'''<header><a href="../">양주 아파트 목록</a></header>
+    body = f'''<header><a href="../" data-c="전체 목록 보기">양주 아파트 목록</a></header>
 <main>
 <h1>{esc(name)}</h1>
 <p class="w">{esc(where)}{f' <em>{stage}</em>' if stage else ''}</p>

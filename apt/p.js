@@ -15,6 +15,13 @@
   const visit = () => send(location.pathname.replace(/index\.html$/, ''));
   if (document.visibilityState === 'visible') visit(); else document.addEventListener('visibilitychange', function f() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', f); visit(); } });
   document.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) send('소개 페이지 / ' + b.dataset.c, true); });
+  { const u = navigator.userAgent, w = /KAKAOTALK/i.test(u) ? '카카오톡' : /NAVER\s?\(/i.test(u) ? '네이버 앱' : ''; if (w) send('유입 / ' + w, true); }   // 지도와 같은 이름(sims/clk/block.html)
+  /* 머문 시간: 지도와 같은 구간과 셈법(화면이 가려졌거나 PC에서 다른 창을 쓰는 동안은 뺌). 지도의 '체류'와 섞이지 않게 이름을 따로 */
+  const STAY = [[10, '10초'], [30, '30초'], [60, '1분'], [180, '3분'], [300, '5분'], [600, '10분']], pc = matchMedia('(hover:hover) and (pointer:fine)').matches; let away = false, ms = 0, at = performance.now();
+  const stay = () => { const t = performance.now(), d = t - at; at = t; if (document.hidden || away) return; ms += Math.min(d, 15000); while (STAY.length && ms >= STAY[0][0] * 1000) send('소개 페이지 체류 / ' + STAY.shift()[1] + ' 이상', true); if (!STAY.length) clearInterval(tick); };
+  const tick = setInterval(stay, 1000);
+  document.addEventListener('visibilitychange', () => { at = performance.now(); });
+  if (pc) { addEventListener('blur', () => { stay(); away = true; }); addEventListener('focus', () => { at = performance.now(); away = false; }); }
   const c = document.getElementById('cp');
   if (c) c.addEventListener('click', async () => {
     const u = document.querySelector('link[rel=canonical]').href; let ok = false;
