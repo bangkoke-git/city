@@ -7,12 +7,13 @@
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청한 자료(2026-12-23 신청). 신청이 풀려 거절되면 건너뜀
 결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세, [매매·전세·월세의 2년 치 건수]], …]}}, 거래는 새것부터 3건까지(매매가 null이면 자료를 아직 못 읽는 단지)
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
-  rank {이름표: [건수, 최고가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
+  rank {이름표: [건수, 최고가, 보통 거래가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
     건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 최근 1년(계약일) 안에서 평형마다 한 건
+    보통 거래가 [[전용, 공급, 가운데 값 만 원, 건수], …] 최근 1년 매매에서 직거래를 빼고, 화면에 같은 'N평형'으로 보이는 면적끼리 모아서(전용·공급은 그 가운데 거래가 가장 많은 면적)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 모든 칸이 같은 줄은 하나로
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import collections, concurrent.futures as cf, json, os, re, sys
+import collections, concurrent.futures as cf, json, os, re, statistics, sys
 
 import fee
 from steady import MISS
@@ -150,7 +151,17 @@ def ranking(rs, base, to, sup, hide):
     for a, kind, d, row in rs:
         if kind == 0 and d > ago(12) and row[0] > top.get(to[a], [0])[0]:
             top[to[a]] = row
-    return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top]]
+    mid = collections.defaultdict(list)
+    for a, kind, d, row in rs:
+        if kind == 0 and d > ago(12) and not row[3]:
+            b = to[a]
+            big = sup.get(b, 0)
+            mid[round((big if b < big < b * 1.9 else b * 1.31) / 3.3058)].append((b, row[0]))   # rank/block.html의 py(sup())와 같은 셈
+    usual = []
+    for _, v in sorted(mid.items()):
+        b = collections.Counter(x[0] for x in v).most_common(1)[0][0]
+        usual.append([round(b, 2), sup.get(b, 0), round(statistics.median(x[1] for x in v)), len(v)])
+    return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top], usual]
 
 
 def day(r):
