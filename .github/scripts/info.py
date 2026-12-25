@@ -243,7 +243,8 @@ def main():
             print('통학구역 자료에 없는 자리', n)
             if n in NEAR:
                 v['sc'], v['pick'] = [NEAR[n]], 1
-    head = {'zone': date, 'zid': zid, 'week': cur.get('week', '') if miss else week}   # 하나라도 못 받았으면 이번 주 다음 차례에 다시
+    mid = {k: v for k, v in json.load(open(os.path.join(fee.HERE, 'mid_map.json'), encoding='utf-8')).items() if k != '_'}   # 중학군: 배정 초등학교로 지원할 수 있는 중학교를 찾음(지도의 단지 창·학교 창, page.py)
+    head = {'zone': date, 'zid': zid, 'week': cur.get('week', '') if miss else week, 'mid': mid}   # 하나라도 못 받았으면 이번 주 다음 차례에 다시
     new = {**head, 'names': {n: v for n, v in new.items() if v}}
     print(json.dumps(new, ensure_ascii=False))
     print('채워진 칸', {k: sum(k in v for v in got.values()) for k in ('n', 'pk', 'heat', 'tel', 'fac')}, '/', len(got), '단지')
