@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
@@ -76,6 +76,13 @@ def kapt(code):
         t = str(t or '').strip()
         if t and t != b.get('kaptName'):
             v[k] = t
+    tel = re.sub(r'\D', '', str(b.get('kaptTel') or ''))
+    if re.fullmatch(r'0(2\d{7,8}|[3-7]\d{8,9})', tel) and not re.search(r'(\d)\1{6}', tel):   # 0000000처럼 채워 넣은 것은 뺌
+        v['tel'] = re.sub(r'^(02|0\d\d)(\d{3,4})(\d{4})$', r'\1-\2-\3', tel)
+    fac = [re.sub(r'\s+', ' ', t).strip(' .') for t in re.split(r'[,/·]', str(d.get('welfareFacility') or ''))]
+    fac = list(dict.fromkeys(t for t in fac if t and t not in ('없음', '관리사무소', '기타')))
+    if fac:
+        v['fac'] = fac
     return v, ok
 
 
@@ -239,6 +246,7 @@ def main():
     head = {'zone': date, 'zid': zid, 'week': cur.get('week', '') if miss else week}   # 하나라도 못 받았으면 이번 주 다음 차례에 다시
     new = {**head, 'names': {n: v for n, v in new.items() if v}}
     print(json.dumps(new, ensure_ascii=False))
+    print('채워진 칸', {k: sum(k in v for v in got.values()) for k in ('n', 'pk', 'heat', 'tel', 'fac')}, '/', len(got), '단지')
     if new != cur:
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')

@@ -84,6 +84,7 @@ def hospital(old, bld):
 #   아래는 심평원(hira) 자료, 없는 것은 칸이 없음: sat 받은 날, sp [[과, 전문의 수]], lun [평일, 토 점심시간 '1230-1330' 또는 ''], park [대수, 안내 글], eq [검사 장비], bed 입원 병상 수}}}
 HOSP = {'양주예쓰병원': '양주예쓰병원', '드림365소아청소년과': '드림365소아청소년과의원', '더플러스24의원': '더플러스24의원'}   # 지도 이름표: 정부 자료의 이름. 새 병원은 여기에 한 줄 + 지도에 같은 이름의 이름표(SD.tag)
 HOUT = 'okjeong/hosp.json'
+KOUT = 'okjeong/kinder.json'
 HU = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'
 
 
@@ -199,6 +200,15 @@ def kinder(old, bld):
         print({k: v for k, v in J.items() if k != 'kinderInfo'}); print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('kindername', 'establish', 'telno', 'addr', 'prmstfcnt', 'ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt', 'lttdcdnt', 'lngtcdnt', 'opertime', 'pbnttmng')] for i in L], ensure_ascii=False))
     T = lambda i: '초등학교 병설' if '병설' in i.get('establish', '') else '공립 단설' if '공립' in i.get('establish', '') or '단설' in i.get('establish', '') else '사립'
     out = keep(old, bld, [(re.sub(r'\s', '', i['kindername']).replace('초등학교병설', '초 병설'), i.get('telno') or '', i.get('lttdcdnt'), i.get('lngtcdnt'), T(i), num(i.get('prmstfcnt')), sum(num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt'))) for i in L])
+    # 유치원 창(지도의 노란 이름표, sims/fac/block.html): kid.json은 커서 처음에 안 받으므로 작은 파일을 따로
+    A = {re.sub(r'^공립|\s', '', re.sub(r'\s', '', i['kindername']).replace('초등학교병설', '초 병설')): i for i in L}; T2 = lambda s: re.sub(r'\s+', ' ', s or '').strip(); K = []
+    for r in out:
+        i = A.get(re.sub(r'^공립|\s', '', r[0]))
+        if i and r[2] is not None:
+            tm = [f'{int(a):02d}{b or "00"}' for a, b in re.findall(r'(\d{1,2})시\s*(?:(\d{2})분)?', i.get('opertime') or '')]
+            K.append([r[0], r[5], r[1], T2(i.get('addr')), r[6], [num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt')], '-'.join(tm) if len(tm) == 2 else '', round(r[2]), round(r[3]), round(r[4][5]) if r[4] else 0])
+    if len(K) >= 20:
+        json.dump({'at': max((str(i.get('pbnttmng') or '') for i in L), default=''), 'k': K}, open(KOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'유치원 창 {len(K)}곳')
     return out, max((str(i.get('pbnttmng') or '') for i in L), default='')
 
 
