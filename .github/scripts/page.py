@@ -25,8 +25,10 @@ def load(f):
 
 
 def table(s, pat):
-    m = re.search(pat, s)
-    return json.JSONDecoder().raw_decode(s, m.start())[0]
+    s = s[re.search(pat, s).start():]
+    # 난독화하면 0.4가 .4로 줄어드는데 JSON은 못 읽음 → 따옴표 밖의 것만 0을 되돌림
+    s = re.sub(r'("(?:[^"\\]|\\.)*")|(?<![\w.])\.(?=\d)', lambda k: k[1] or '0.', s)
+    return json.JSONDecoder().raw_decode(s)[0]
 
 
 def won(v):
