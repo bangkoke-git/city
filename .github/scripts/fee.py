@@ -199,7 +199,7 @@ def past(got, end):
             new[q] = total(*q)
         except ApiError as e:
             bad.append(str(e))
-    with cf.ThreadPoolExecutor(3) as ex:   # 여섯이 함께 물으면 절반이 오류 코드 04(2026-12-25에 재 봄)
+    with cf.ThreadPoolExecutor(2) as ex:   # 셋만 함께 물어도 절반이 오류 코드 04(2026-12-25에 재 봄, 둘은 290개 모두 받음)
         list(ex.map(one, todo))
     for (c, ym), t in new.items():
         got[c]['mon'][ym] = t
