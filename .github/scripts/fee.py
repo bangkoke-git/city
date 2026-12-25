@@ -199,7 +199,7 @@ def past(got, end):
             new[q] = total(*q)
         except ApiError as e:
             bad.append(str(e))
-    with cf.ThreadPoolExecutor(2) as ex:   # 여섯이 함께 물으면 절반이 오류 코드 04(2026-12-25에 재 봄)
+    with cf.ThreadPoolExecutor(3) as ex:   # 여섯이 함께 물으면 절반이 오류 코드 04(2026-12-25에 재 봄)
         list(ex.map(one, todo))
     for (c, ym), t in new.items():
         got[c]['mon'][ym] = t
@@ -310,8 +310,8 @@ def main():
         cur = {}
     full = '--full' in sys.argv or (NOW.day in (1, 11, 21) and NOW.hour < 6)   # 그날 첫 차례에만
     got = {want[k][0]: {x: y for x, y in v.items() if x != 'note'} for k, v in cur.items() if k in want}
-    end, down = time.time() + 14 * 60, []
     only = '--past' in sys.argv   # 지난 달만 채우기(처음 한 번에 많이 받을 때)
+    end, down = time.time() + (30 if only else 14) * 60, []
 
     def one(code):
         old = got.get(code)
