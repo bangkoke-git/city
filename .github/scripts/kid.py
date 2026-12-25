@@ -89,7 +89,7 @@ HU = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'
 def holiday():   # 올해와 내년의 공휴일(대체공휴일 포함). '지금 열었는지'에 씀. 달력 꾸러미를 못 받으면 지난 것을 그대로
     try:
         import subprocess
-        subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'holidays'], check=True, timeout=120, stdout=subprocess.DEVNULL, env={'PATH': os.environ['PATH'], 'HOME': os.environ.get('HOME', '/tmp')}); import holidays
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--target', '/tmp/hol', 'holidays'], check=True, timeout=120, stdout=subprocess.DEVNULL, env={'PATH': os.environ['PATH'], 'HOME': os.environ.get('HOME', '/tmp')}); sys.path.insert(0, '/tmp/hol'); import holidays
         y = int(TODAY[:4]); return sorted(d.strftime('%Y%m%d') for d in holidays.country_holidays('KR', years=[y, y + 1]))
     except Exception as e:
         print('공휴일 달력을 못 받음:', type(e).__name__); return json.load(open(HOUT, encoding='utf-8'))['hol']
