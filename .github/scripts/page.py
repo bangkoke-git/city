@@ -47,7 +47,7 @@ def day(d):
 def area(x, z):
     """목록 묶음. 지도 자리(화면 m)로 나눔"""
     if x > -2200 and z > 2000:
-        return '고읍·삼숭동'
+        return '삼숭동' if x > -600 else '고읍지구'   # 화면의 순위 지역과 같은 경계(2026-12-25 사용자)
     if x < -2200 and z > 3500:
         return '양주역 둘레'
     if x < -1400 and z < -900 and x > -2600 or x < -2200 and x > -3700 and z < -1800:
@@ -96,6 +96,16 @@ DUP = ' class="dup"'   # '이번 달' 세 칸이 채워지면 숨김(같은 숫�
 FACN = {'노인정': '경로당', '보육시설': '어린이집', '문고': '작은 도서관', '어린이놀이터': '놀이터', '커뮤니티공간': '커뮤니티 공간', '자전거보관소': '자전거 보관소', '주민공동시설': '주민 공동 시설'}   # 지도 단지 창(sims/fee/block.html)과 같게
 
 
+def middle(i):
+    """배정 초등학교로 찾은 (지원할 수 있는 중학교들, 설명). 공식 자료로 확인되지 않으면 None. 지도 단지 창(sims/fee/block.html mid)과 같은 규칙"""
+    M = json.load(open('okjeong/info.json', encoding='utf-8')).get('mid') or {}
+    g = {k for q in i.get('sc') or [] for k in [next((k for k, v in M.get('g', {}).items() if q in v['e']), '')]}
+    if i.get('pick') or len(g) != 1 or '' in g:
+        return None
+    v = M['g'][g.pop()]
+    return [q + (f" ({M['new'][q]})" if q in M['new'] else '') for q in v['m']], ('가고 싶은 순서대로 적어 내면 추첨으로 정해져요. ' if len(v['m']) > 1 else '') + v.get('w', '')
+
+
 def facts(p, I, F, P):
     k = key(p['name'])
     i, f, q = I.get(k, {}), F.get(k, {}), P.get(k)
@@ -108,6 +118,8 @@ def facts(p, I, F, P):
     if i.get('sc'):
         R.append(('가까운 초등학교' if i.get('pick') else '배정 초등학교', ' 또는 '.join(i['sc']),
                   '공식 통학구역 자료에 아직 없는 단지라 가장 가까운 학교를 적었어요. 실제 배정은 교육지원청에 확인해 주세요.' if i.get('pick') else '통학구역 경계에 붙어 있어 동에 따라 다를 수 있어요. 교육지원청에 꼭 확인해 주세요.' if i.get('near') else ''))
+    if m := middle(i):
+        R.append(('지원할 수 있는 중학교', ', '.join(m[0]), m[1].strip()))
     if i.get('use'):
         R.append(('입주 시작', f"{i['use'][:4]}년 {int(i['use'][4:6])}월쯤", '사용승인(살아도 된다는 허가)을 받은 달이에요'))
     for t, s in ((('가장 가까운 역' if len(i.get('st') or []) > 2 else '가까운 역'), i.get('st')), ('지금 탈 수 있는 역', i.get('st2'))):   # 지도 단지 창(sims/fee/block.html stn)과 같은 글
@@ -233,7 +245,7 @@ def listing(L, I, F):
     for p in L:
         G.setdefault(p['area'], []).append(p)
     body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n'
-    for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍·삼숭동', '양주역 둘레'):
+    for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍지구', '삼숭동', '양주역 둘레'):
         q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
         if q:
             hh = lambda p: (I.get(key(p['name']), {}).get('n') or (F.get(key(p['name'])) or {}).get('hh'))
@@ -241,7 +253,7 @@ def listing(L, I, F):
             small = lambda p: '분양 예정' + soon(p) if p['plan'] else '입주 전' + soon(p) if (p['site'] or p['name'] in PRE) and not I.get(key(p['name']), {}).get('use') else f'{n(hh(p))}세대' if hh(p) and not (F.get(key(p['name'])) or {}).get('note') else ''
             body += f'<section><h2>{g}</h2>\n<ul class="near">' + ''.join(f'<li><a href="{p["slug"]}/" data-c="목록에서 고르기"><img src="img/{photo(p["slug"])}.s.jpg" width="480" height="252" loading="lazy" alt="">{esc(p["name"])}<small>{small(p)}</small></a></li>' for p in q) + '</ul></section>\n'
     img = photo('detre') or photo(L[0]['slug'])
-    return shell(f'양주 아파트 목록 | 옥정·회천·덕정·고읍 {len(L)}곳', '옥정신도시, 회천신도시, 덕정, 고읍, 양주역 둘레 아파트의 3D 사진과 세대수, 배정 초등학교, 최근 실거래가를 모았어요.', f'{BASE}apt/', f'apt/img/{img}.jpg', '양주 아파트 3D', body + '</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 학구도의 공개 자료예요.</footer>')
+    return shell(f'양주 아파트 목록 | 옥정·회천·덕정·고읍·삼숭 {len(L)}곳', '옥정신도시, 회천신도시, 덕정, 고읍, 삼숭동, 양주역 둘레 아파트의 3D 사진과 세대수, 배정 초등학교, 최근 실거래가를 모았어요.', f'{BASE}apt/', f'apt/img/{img}.jpg', '양주 아파트 3D', body + '</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 학구도의 공개 자료예요.</footer>')
 
 
 def save(f, t):
