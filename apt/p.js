@@ -2,12 +2,22 @@
    단추는 data-c 글자가 '소개 페이지 / …'로 쌓임 */
 (() => {
   const K = 'city-gc', H = 288e5;
+  let CAME = false; try { CAME = !!localStorage.getItem(K); } catch (e) {}   // 이번 방문을 적기 전에 읽음
+  /* 들어온 주소도 꼬리표도 없을 때의 이름(2026-12-25 사용자): 앱 이름 → 새로고침 → 전에 온 기기(즐겨찾기·주소창 등) → 첫 방문. 지도(clk/head.html)와 소개 페이지(apt/p.js)에 똑같은 글자로 둠, 고치면 둘 다 */
+  const where = (came => {
+        const u = navigator.userAgent, phone = /Android|iPhone|iPad|iPod|Mobile/i.test(u) || /Macintosh/.test(u) && navigator.maxTouchPoints > 1;
+        const A = [[/\bBAND\/|inapp; ?band/i, '밴드'], [/KAKAOTALK/i, '카카오톡'], [/KAKAOSTORY/i, '카카오스토리'], [/NAVER\s?\(/i, '네이버'], [/Instagram/i, '인스타그램'], [/Barcelona/, '스레드'], [/FBAN|FBAV|FB_IAB/, '페이스북'], [/\bLine\//i, '라인'], [/\bDaum/i, '다음'], [/Twitter/i, 'X(트위터)'], [/TikTok|musical_ly|BytedanceWebview/i, '틱톡'], [/TowneersApp|KarrotMarket/i, '당근'], [/\bGSA\//, '구글']].find(a => a[0].test(u));
+        if (A) return A[1] + ' 앱';
+        if (phone && !navigator.standalone && (/; wv\)/.test(u) || /iPhone|iPad|iPod/.test(u) && !/Safari\//.test(u))) return '휴대폰 (기타 앱)';   // 이름을 안 남기는 앱 속 화면
+        const d = phone ? '휴대폰' : 'PC', n = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+        return n && n.type === 'reload' ? d + ' 새로고침' : d + (came ? ' (즐겨찾기·주소창 등)' : ' (첫 방문, 출처 모름)');
+      });
   const once = n => { try { const o = JSON.parse(localStorage.getItem(K) || '{}'), ok = Date.now() - o.t < H && Array.isArray(o.n), L = ok ? o.n : []; if (L.includes(n)) return false; L.push(n); localStorage.setItem(K, JSON.stringify({ t: Date.now(), n: L })); return true; } catch (e) { return null; } };
   const send = (p, ev) => {
     try {
       if (self !== top || !/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname) && !window.__gcTest) return; try { if (localStorage.getItem('skipgc') === 't') return; } catch (e) {}
       const one = once(p); if (one === false) return;
-      const o = { p, r: ev ? '' : document.referrer, t: ev ? '누름' : document.title, s: screen.width, b: navigator.webdriver ? 153 : 0, rnd: Math.random().toString(36).slice(2, 7) }; if (ev) o.e = true; if (one) o.ns = true;
+      const o = { p, r: ev ? '' : document.referrer, t: ev ? '누름' : document.title, s: screen.width, b: navigator.webdriver ? 153 : 0, rnd: Math.random().toString(36).slice(2, 7) }; if (ev) o.e = true; else o.q = document.referrer || /[?&](utm_source|ref|src|source)=/.test(location.search) ? location.search : '?utm_source=' + encodeURIComponent(where(CAME)); if (one) o.ns = true;
       const u = 'https://sidoheba.goatcounter.com/count?' + Object.keys(o).filter(k => o[k] !== '').map(k => k + '=' + encodeURIComponent(o[k])).join('&');
       if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
     } catch (e) {}

@@ -16,8 +16,8 @@
     })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE);
     /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), kid 나이대별 점수} */
     const one = async name => {
-      const [R, A, K] = await Promise.all([window.__rank.marks(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
-      return { rank: R.map(r => ({ t: r.t, tab: TAB[r.k] || 'info' })), live: q && q.s != null ? { s: q.s, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+      const [R, A, K] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
+      return { rank: R.map(r => ({ t: r.t, say: r.say, tab: r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info' })), live: q && q.s != null ? { s: q.s, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
     return { one, all: () => window.__live.all(), kids: () => window.__kid.all() };
   };
@@ -27,11 +27,14 @@
     if (box) (async () => {
       const q = await make((f, o) => fetch('../../okjeong/' + f, o)).one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
       const url = t => `../../okjeong/#apt=${box.dataset.s}&tab=${t}`, more = '<span class="lvB">상세보기 ›</span>';
-      box.querySelector('.lvW').outerHTML = q.rank.map(r => `<a class="lvR" href="${url(r.tab)}" data-c="등수 상세보기"><b>🏆 ${r.t}</b>${more}</a>`).join('')
-        + (q.live ? `<a class="lvR lvL" href="${url('live')}" data-c="거주 점수 상세보기"><span>🏡 거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<small>${q.live.place}</small>` : ''}</span>${more}</a>` : '')
+      box.querySelector('.lvW').outerHTML = (q.rank.length ? `<div class="lvC">${q.rank.map(r => `<a href="${url(r.tab)}" aria-label="${r.say}" data-c="등수 상세보기">${r.t}</a>`).join('')}</div>` : '')
+        + (q.live ? `<a class="lvR lvL" href="${url('live')}" data-c="거주 점수 상세보기"><span><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : ''}</span>${more}</a>` : '')
         + (q.kid.length ? `<h3>👶 아이와 살기 점수</h3><div class="lvK">${q.kid.map((k, i) => `<a href="${url('kid' + i)}" data-c="아이와 살기 상세보기"><span>${k.t}</span>${k.s == null ? '<b class="no">자료 없음</b>' : `<b>${k.s}점</b>`}${k.est && k.s != null ? '<small>예상</small>' : ''}${more}</a>`).join('')}</div>` : '')
         + '<p>참고용 점수예요. 상세보기를 누르면 3D 지도에서 이유를 볼 수 있어요.</p>';
       box.classList.add('ok'); box.hidden = false;
+      /* 등수는 지도의 아파트 창과 똑같이 높은 것부터 딱 한 줄(2026-12-25 사용자). 넘치는 것은 숨김 */
+      const fit = () => { const E = [...box.querySelectorAll('.lvC a')]; for (const a of E) a.hidden = false; const i = E.findIndex(a => a.offsetTop > E[0].offsetTop); if (i > 0) for (const a of E.slice(i)) a.hidden = true; };
+      fit(); addEventListener('resize', fit); if (document.fonts) document.fonts.ready.then(fit);
     })().catch(e => { console.warn('등수와 점수', e); box.classList.add('ok'); const w = box.querySelector('.lvW'); if (w) w.textContent = '점수를 불러오지 못했어요. 잠시 뒤 페이지를 다시 열어 주세요.'; });
   }
 }
