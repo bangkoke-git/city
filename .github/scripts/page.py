@@ -204,7 +204,7 @@ def page(p, L, I, F, P, D):
 <h1>{esc(name)}</h1>
 <p class="w">{esc(where)}{f' <em>{stage}</em>' if stage else ''}</p>
 <figure><img src="../img/{img}.jpg" width="1200" height="630" alt="{esc(name)}을 3D 지도에서 내려다본 모습"><figcaption>3D 지도에서 찍은 그림이에요. 실제 모습과 조금 다를 수 있어요.</figcaption></figure>
-<p class="go"><a class="b" href="../../okjeong/#apt={slug}" data-c="지도로 보기">3D 지도에서 둘러보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>
+<p class="go"><a class="b" href="../../okjeong/#apt={slug}" data-c="지도로 보기">3D 지도에서 둘러보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button><a class="b v" href="../../okjeong/#apt={slug}&amp;tab=vs" data-c="비교하기">⚖️ 다른 아파트와 비교하기</a></p>
 '''
     body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐
     if R:
