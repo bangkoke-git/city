@@ -2,6 +2,7 @@
 """아파트 단지별 거주 인구 받아 오기 (매달 초 확인, GitHub Actions) → okjeong/pop.json
 자료: 행정안전부 '법정동별(행정동 통반단위) 주민등록 인구 및 세대현황'(공공데이터포털). 인증키는 GitHub Secrets의 DATA_GO_KR_KEY 에만 있음.
 - 나이대 = 같은 통의 '성/연령별 주민등록 인구수'(남녀 합, 10살 단위로만 공개됨). gg는 견줄 경기도 전체. 이것만 못 받으면 인구는 그대로 저장하고 나이대는 지난 값을 둔 채 다음 차례에 다시 받음
+- pre = {단지: 바로 앞 달 인구}(preYm = 그 달): 단지 창 '이번 달' 칸의 '한 달 새 몇 명'에 씀(2026-12-25). 어림한('약') 단지와 통이 바뀐 단지는 견주지 않음
 - 단지 인구 = 그 단지 통의 인구를 더한 값. 단지와 통 짝은 pop_map.json {"지도 이름표 글자": ["법정동 행정동", 통, …]}
 - 통에 다른 집이 섞여 세대수가 단지보다 5% 넘게 많으면 세대수 비율로 나누고 '약'(1)을 붙임
 - 새 아파트는 할 일 없음: fee_map.json에 이어 fee.json에 세대수가 생긴 단지 가운데 아직 통이 없는 단지는, 새로 생긴 통과 세대수가 맞고
@@ -278,6 +279,19 @@ def build(T, U, ym, old, state, pmap, fee, hh, A=None):
     return {'ym': ym, 'names': names, 'ageYm': ym if A else old.get('ageYm', ''), 'ages': ages}, {'seen': seen, 'auto': auto, 'cand': {n: r for n, r in cand.items() if n not in auto}}
 
 
+def before(pop, pairs, hh):
+    """앞 달 인구를 이번 달과 똑같은 통으로 다시 더함. 못 받으면 ConnectionError"""
+    ym = back(pop['ym'], 1)
+    T, B = tongs(ym)
+    U = {g: {**T[g], **B[g]} for g in T}
+    out = {}
+    for n, r in pairs.items():
+        now, v = pop['names'].get(n), people(U, r, hh.get(norm(n)), n)
+        if now and v and not now[1] and not v[1] and abs(v[2] - now[2]) <= now[2] * 0.15:
+            out[n] = v[0]
+    pop['preYm'], pop['pre'] = ym, out
+
+
 def save(p, d):
     with open(p, 'w', encoding='utf-8') as f:
         f.write(json.dumps(d, ensure_ascii=False, separators=(',', ':')).replace('],"', '],\n"') + '\n')
@@ -292,6 +306,12 @@ def main():
     todo = {k: hh[norm(k)] for k in info if norm(k) in hh and norm(k) not in known}   # 아직 통을 모르는 단지
     asked = lambda d: [ym, *sorted(f'{k} {h}' for k, h in d.items())]
     ask = asked(todo) != state.get('asked')   # 이번 달에 찾아봤으면 새 단지가 생기거나 세대수가 바뀔 때까지 다시 찾지 않음
+    if not ask and old.get('ym') == ym and old.get('preYm') != back(ym, 1):   # 앞 달만 아직 없음
+        try:
+            before(old, {**state.get('auto', {}), **pmap}, hh)
+        except ConnectionError as e:
+            print('앞 달 인구를 못 받음, 다음 차례에 다시:', e); return MISS
+        save(OUT, old); print('앞 달 인구', old['preYm'], len(old['pre']), '단지'); print('PRE', json.dumps(old['pre'], ensure_ascii=False))
     if not ask and old.get('ym') == old.get('ageYm') == ym and all(n in old['names'] and n in old.get('ages', {}) for n in pmap):   # 새로 적은 단지의 나이대만 못 받았을 때도 다음 차례에 다시
         print('이미 받은 달'); return
     try:
@@ -321,6 +341,10 @@ def main():
         st['auto'], st['cand'] = state.get('auto', {}), state.get('cand', {})
         for k in ('names', 'ages'):
             pop[k] = {n: v for n, v in pop[k].items() if n in pmap or n in st['auto']}
+    try:
+        before(pop, {**st['auto'], **pmap}, hh)
+    except ConnectionError as e:   # 앞 달과 견주는 줄만 빠짐
+        print('앞 달 인구를 못 받음, 다음 차례에 다시:', e); code = MISS
     save(OUT, pop); save(STATE, st)
     print(ym, len(pop['names']), '단지, 나이대', len(pop['ages']), '단지')
     return code

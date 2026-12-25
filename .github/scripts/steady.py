@@ -25,7 +25,7 @@ def next_try(name, n):
     """같은 일을 새 컴퓨터에서 한 번 더"""
     e = os.environ
     rq = urllib.request.Request(f"{e['GITHUB_API_URL']}/repos/{e['GITHUB_REPOSITORY']}/actions/workflows/{name}.yml/dispatches", method='POST',
-                                data=json.dumps({'ref': e['GITHUB_REF_NAME'], 'inputs': {'try': str(n)}}).encode(),
+                                data=json.dumps({'ref': e['GITHUB_REF_NAME'], 'inputs': {'try': str(n), **({'past': e['PAST']} if e.get('PAST') else {})}}).encode(),
                                 headers={'Authorization': 'Bearer ' + e['GH_TOKEN'], 'Accept': 'application/vnd.github+json'})
     try:
         urllib.request.urlopen(rq, timeout=30).close()

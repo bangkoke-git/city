@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
+      past: { description: '--past를 적으면 지난 1년만 채움(30분까지)', default: '' }
 permissions:
   contents: write
   actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
@@ -16,10 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: run   # 5일 넘게 계속 못 받을 때만 실패로 끝남
-        run: python3 .github/scripts/steady.py fee 5 18 python3 .github/scripts/fee.py
+        run: python3 .github/scripts/steady.py fee 5 ${{ inputs.past && 34 || 18 }} python3 .github/scripts/fee.py $PAST
         env:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
+          PAST: ${{ inputs.past }}
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
