@@ -79,6 +79,35 @@ def hospital(old, bld):
     return hosp(get('getHsptlMdcncListInfoInqire', QD='D002'), get('getBabyListInfoInqire'), bld, addr())
 
 
+# ----- 지도의 병원 이름표와 창(okjeong/hosp.json, 지도는 sch/block.html) -----
+# {hol: [쉬는 날], h: {이름: {at 받은 날, tel, addr, h [월~일·공휴일], er 응급실 운영 1/0(모르면 null), en 응급의료기관 갈래, et 응급실 전화, h24 병원이 '24시간 응급진료'라고 적어 냈는지 1/0, moon 달빛어린이병원으로 지정됐는지 1/0, d [진료과목]}}}
+HOSP = {'양주예쓰병원': '양주예쓰병원', '드림365소아청소년과': '드림365소아청소년과의원', '더플러스24의원': '더플러스24의원'}   # 지도 이름표: 정부 자료의 이름. 새 병원은 여기에 한 줄 + 지도에 같은 이름의 이름표(SD.tag)
+HOUT = 'okjeong/hosp.json'
+HU = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'
+
+
+def holiday():   # 올해와 내년의 공휴일(대체공휴일 포함). '지금 열었는지'에 씀. 달력 꾸러미를 못 받으면 지난 것을 그대로
+    try:
+        import subprocess
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--target', '/tmp/hol', 'holidays'], check=True, timeout=120, stdout=subprocess.DEVNULL, env={'PATH': os.environ['PATH'], 'HOME': os.environ.get('HOME', '/tmp')}); sys.path.insert(0, '/tmp/hol'); import holidays
+        y = int(TODAY[:4]); return sorted(d.strftime('%Y%m%d') for d in holidays.country_holidays('KR', years=[y, y + 1]))
+    except Exception as e:
+        print('공휴일 달력을 못 받음:', type(e).__name__); return json.load(open(HOUT, encoding='utf-8'))['hol']
+
+
+def detail():   # 병원 하나씩 자세히: 응급실 운영(dutyEryn 1 = 함, 2 = 안 함)·응급실 전화·진료과목·요일별 진료 시간
+    f = lambda v: v.zfill(4) if v and v.isdigit() else ''; out = {}
+    moon = {i['hpid'] for i in call(HU + 'getBabyListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1')}
+    for lab, n in HOSP.items():
+        L = [i for i in call(HU + 'getHsptlMdcncListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), Q0='경기도', Q1='양주시', QN=n, numOfRows='20', pageNo='1') if i.get('dutyName', '').replace(' ', '') == n and i.get('dutyAddr', '').startswith('경기도 양주시')]
+        if len(L) != 1:
+            raise No(f'{n} 이름으로 {len(L)}곳')
+        i = {**L[0], **{k: v for k, v in call(HU + 'getHsptlBassInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), HPID=L[0]['hpid'], numOfRows='1', pageNo='1')[0].items() if v}}
+        er = {'1': 1, '2': 0}.get(i.get('dutyEryn', ''))
+        out[lab] = dict(tel=i.get('dutyTel1', ''), addr=re.sub(r'\s+', ' ', i['dutyAddr'][8:]).strip(), h=[f'{s}-{e}' if s and e and s != e else '' for s, e in ((f(i.get(f'dutyTime{k}s', '')), f(i.get(f'dutyTime{k}c', ''))) for k in range(1, 9))], er=er, en=i.get('dutyEmclsName', ''), et=i.get('dutyTel3', '') if er else '', h24=int(bool(er and '24시간' in i.get('dutyEtc', ''))), moon=int(i['hpid'] in moon), d=[v.strip() for v in i.get('dgidIdName', '').split(',') if v.strip()])
+    return out
+
+
 def hosp(ped, baby, bld, A={}):
     f = lambda v: v.zfill(4) if v and v.isdigit() else ''
     hours = lambda i: [f'{s}-{e}' if s and e and s != e else '' for s, e in ((f(i.get(f'dutyTime{k}s', '')), f(i.get(f'dutyTime{k}c', ''))) for k in range(1, 9))]
@@ -252,6 +281,11 @@ if __name__ == '__main__':
         sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
     D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': [], 's': []}); D.setdefault('s', []); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]; code = 0
+    if not only or 'e' in only:
+        try:   # 받은 날은 내용이 그대로여도 새로 적음(창에 '언제 확인한 자료인지' 보이므로)
+            json.dump({'hol': holiday(), 'h': {n: {'at': TODAY, **v} for n, v in detail().items()}}, open(HOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'병원 창 {len(HOSP)}곳')
+        except No as e:
+            print(f'병원 창: {e} → 앞 자료를 그대로 둠'); code = MISS
     for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집'), ('a', academy, '학원'), ('s', life, '생활 가게')):
         if only and k not in only:
             continue
