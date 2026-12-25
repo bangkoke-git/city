@@ -1,5 +1,5 @@
 /* 소개 페이지의 등수와 점수(2026-12-25). 이 파일은 틀이고, page.py가 아래 두 자리를 채워 apt/live.js로 내보냄.
-   - 보이는 것(2026-12-25 사용자): 지도 아파트 창 위쪽의 등수, 거주 점수, 아이와 살기 점수만. 까닭은 '상세보기'를 누르면 지도에서 그 칸이 바로 열림(주소 #apt=…&tab=…, 지도의 deep/block.html이 읽음)
+   - 보이는 것(2026-12-25 사용자): 지도 아파트 창 위쪽의 등수, 거주 점수, 아이와 살기 점수만. 까닭은 '상세보기'를 누르면 지도에서 그 칸이, 거주 점수나 등수를 누르면 거주 점수 순위가 바로 열림(주소 #apt=…&tab=…, 지도의 deep/block.html이 읽음)
    - 계산식을 따로 적지 않음: 지도(okjeong/index.html)에 들어 있는 점수·순위·아이와 살기·학교·이름 검색 코드를 글자 그대로 떼어 와 돌림 → 지도의 아파트 창과 늘 같은 숫자. 지도를 게시하면 page.yml이 다시 떼어 옴
    - 자료(kid·info·fee·pop·deal.json)는 페이지를 열 때마다 새로 확인해서 받음
    - 떼어 온 코드는 지도의 단추와 창도 만지려 하므로 아무 일도 안 하는 가짜 화면(FAKE)을 줌 */
@@ -28,9 +28,9 @@
       const q = await make((f, o) => fetch('../../okjeong/' + f, o)).one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
       const url = t => `../../okjeong/#apt=${box.dataset.s}&tab=${t}`, more = '<span class="lvB">상세보기 ›</span>';
       box.querySelector('.lvW').outerHTML = (q.rank.length ? `<div class="lvC">${q.rank.map(r => `<a href="${url(r.tab)}" aria-label="${r.say}" data-c="등수 상세보기">${r.t}</a>`).join('')}</div>` : '')
-        + (q.live ? `<a class="lvR lvL" href="${url('live')}" data-c="거주 점수 상세보기"><span><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : ''}</span>${more}</a>` : '')
+        + (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${more}</a></div>` : '')
         + (q.kid.length ? `<h3>👶 아이와 살기 점수</h3><div class="lvK">${q.kid.map((k, i) => `<a href="${url('kid' + i)}" data-c="아이와 살기 상세보기"><span>${k.t}</span>${k.s == null ? '<b class="no">자료 없음</b>' : `<b>${k.s}점</b>`}${k.est && k.s != null ? '<small>예상</small>' : ''}${more}</a>`).join('')}</div>` : '')
-        + '<p>참고용 점수예요. 상세보기를 누르면 3D 지도에서 이유를 볼 수 있어요.</p>';
+        + '<p>참고용 점수예요. 거주 점수를 누르면 3D 지도에서 순위를, 상세보기를 누르면 이유를 볼 수 있어요.</p>';
       box.classList.add('ok'); box.hidden = false;
       /* 등수는 지도의 아파트 창과 똑같이 높은 것부터 딱 한 줄(2026-12-25 사용자). 넘치는 것은 숨김 */
       const fit = () => { const E = [...box.querySelectorAll('.lvC a')]; for (const a of E) a.hidden = false; const i = E.findIndex(a => a.offsetTop > E[0].offsetTop); if (i > 0) for (const a of E.slice(i)) a.hidden = true; };
