@@ -72,7 +72,7 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .nwM a{display:flex;flex-direction:column;min-width:0;border:1.5px solid #d5dbe5;border-radius:12px;padding:8px 5px 6px;color:#1d1d1f;text-align:center;text-decoration:none}
 .nwM small{font-size:12px;line-height:1.4;letter-spacing:-.03em;white-space:nowrap}
 .nwM b{font-size:17px;line-height:1.35;color:#1d4f91;letter-spacing:-.02em;white-space:nowrap}
-.nwM.ok+dl .dup{display:none}
+.nwM.ok~dl .dup{display:none}
 .nwM .lvB{margin-top:6px}
 .nwL{display:flex;align-items:center;gap:10px;min-height:58px;border-top:1px solid #e9ecf0;padding:8px 0;color:#1d1d1f;text-decoration:none}
 .nwL:first-child{border-top:0}
@@ -81,3 +81,10 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .nwM a:hover .lvB,.nwL:hover .lvB{background:#163d70}
 #nwN:not(.ok){min-height:174px}
 @media(max-width:380px){.nwM small{font-size:11.5px;letter-spacing:-.06em}}
+.ftM{display:none}
+.ftM.ok{display:block;margin:10px 0}
+.ftG{display:block;margin:0 0 8px;border-radius:12px;padding:10px 14px;background:#eef7f0;color:#1d1d1f;text-decoration:none;word-break:keep-all}
+.ftG b{display:block;color:#1e6b30;font-size:15px}
+.ftG span{display:block;margin-top:5px;font-size:15px;font-weight:700;line-height:1.4}
+.ftG small{display:block;font-size:13px;font-weight:400;color:#4a5058}
+.lvC a.lvS{background:#e3f4e8;color:#1e5f2e}
