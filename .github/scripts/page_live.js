@@ -30,22 +30,27 @@
       const T = await N.month(name); if (T.length < 2) return false; E.style.gridTemplateColumns = `repeat(${T.length},1fr)`;
       E.innerHTML = T.map(t => `<a href="${url(t.k)}" data-c="이번 달 / ${{ pop: '주민', fee: '관리비', price: '거래' }[t.k]}"><small>${t.t}</small><b>${t.b}</b><small>${t.s}</small>${MORE}</a>`).join(''); return true;
     });
-    /* '이런 분께 잘 맞아요'와 사는 사람 한 줄(2026-12-25 사용자). 글은 지도의 fit/block.html 그대로 */
+    /* 첫 화면(2026-12-25 사용자: 스크롤 없이 바로 보이게): 거주 점수와 '이런 분께 잘 맞아요'. 글은 지도의 fit/block.html 그대로, 좁은 화면에서 긴 까닭은 말줄임(누르면 지도에서 전부) */
+    fill('tp', async (E, name, url) => {
+      const [q, L] = await Promise.all([M.one(name), M.fit.best(name).catch(() => [])]); if (!q.live && !L.length) return false;
+      E.innerHTML = (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${MORE}</a></div>` : '')
+        + (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : ''); return true;
+    });
+    /* 사는 사람 한 줄(2026-12-25 사용자) */
     fill('ftM', async (E, name, url) => {
-      const [L, p] = await Promise.all([M.fit.best(name).catch(() => []), M.fit.pop(name).catch(() => null)]); if (!L.length && !p) return false;
-      E.innerHTML = (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : '') + (p ? `<a class="nwL" href="${url('pop')}" data-c="사는 사람 상세보기"><span><b>👨‍👩‍👧 어떤 사람들이 살까요?</b><small>${p.head}</small></span>${MORE}</a>` : ''); return true;
+      const p = await M.fit.pop(name); if (!p) return false;
+      E.innerHTML = `<a class="nwL" href="${url('pop')}" data-c="사는 사람 상세보기"><span><b>👨‍👩‍👧 어떤 사람들이 살까요?</b><small>${p.head}</small></span>${MORE}</a>`; return true;
     });
     fill('nwN', async (E, name, url) => {
       const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), R = []; if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
       E.querySelector('div').innerHTML = R.map(r => `<a class="nwL" href="${url('near')}" data-c="${r[2]}"><span><b>${r[0]}</b><small>${r[1]}</small></span>${MORE}</a>`).join(''); return true;
     });
     if (box) (async () => {
-      const q = await M.one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
+      const q = await M.one(box.dataset.n); if (!q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
       const url = t => `../../okjeong/#apt=${box.dataset.s}&tab=${t}`, more = '<span class="lvB">상세보기 ›</span>';
       box.querySelector('.lvW').outerHTML = (q.rank.length ? `<div class="lvC">${q.rank.map(r => `<a${r.soft ? ' class="lvS"' : ''} href="${url(r.tab)}" aria-label="${r.say}" data-c="등수 상세보기">${r.t}</a>`).join('')}</div>` : '')
-        + (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${more}</a></div>` : '')
         + (q.kid.length ? `<h3>👶 아이와 살기 점수</h3><div class="lvK">${q.kid.map((k, i) => `<a href="${url('kid' + i)}" data-c="아이와 살기 상세보기"><span>${k.t}</span>${k.s == null ? '<b class="no">자료 없음</b>' : `<b>${k.s}점</b>`}${k.est && k.s != null ? '<small>예상</small>' : ''}${more}</a>`).join('')}</div>` : '')
-        + '<p>참고용 점수예요. 거주 점수를 누르면 3D 지도에서 순위를, 상세보기를 누르면 이유를 볼 수 있어요.</p>';
+        + '<p>참고용 점수예요. 누르면 3D 지도에서 순위와 이유를 볼 수 있어요.</p>';
       box.classList.add('ok'); box.hidden = false;
       /* 등수는 지도의 아파트 창과 똑같이 높은 것부터 딱 한 줄(2026-12-25 사용자). 넘치는 것은 숨김 */
       const fit = () => { const E = [...box.querySelectorAll('.lvC a')]; for (const a of E) a.hidden = false; const i = E.findIndex(a => a.offsetTop > E[0].offsetTop); if (i > 0) for (const a of E.slice(i)) a.hidden = true; };

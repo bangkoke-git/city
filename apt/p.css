@@ -4,14 +4,22 @@ header,main,footer{max-width:760px;margin:0 auto;padding:0 16px}
 header a{display:inline-flex;align-items:center;min-height:44px;color:#1d4f91;font-weight:700;font-size:15px}
 a{color:#1d4f91}
 a:focus-visible,button:focus-visible{outline:3px solid #e8912d;outline-offset:2px}
-h1{margin:4px 0 0;font-size:26px;line-height:1.3}
+h1{margin:0;font-size:26px;line-height:1.3}
 h2{margin:0 0 8px;font-size:18px}
-.w{margin:4px 0 14px;color:#4a4f57}
+.w{margin:0 0 8px;color:#4a4f57}
 .w em{display:inline-block;margin-left:4px;padding:1px 10px;border-radius:99px;background:#ffe8cc;color:#7a3500;font-style:normal;font-weight:700;font-size:14px}
 figure{margin:0}
-figure img{display:block;width:100%;height:auto;border-radius:12px;background:#cfd8e3}
-figcaption{margin-top:6px;font-size:13px;color:#5c626b}
-.go{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 24px}
+/* 첫 화면: 사진을 낮게 잘라 지도 단추·거주 점수·장점이 스크롤 없이 보이게(2026-12-25 사용자) */
+figure img{display:block;width:100%;height:clamp(110px,21vh,250px);object-fit:cover;border-radius:12px;background:#cfd8e3}
+figcaption{margin-top:4px;font-size:11.5px;line-height:1.4;letter-spacing:-.03em;color:#5c626b}
+.go{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.go+.go,.tp+.go{margin-bottom:20px}
+.tp{min-height:266px}
+.tp.ok{min-height:0}
+.tp>p{margin:0;font-size:14px;color:#4a4f57}
+.tp .lvR{margin-top:0}
+.tp .ftG{margin:8px 0 0}
+.tp .ftG small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .b,button{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;padding:8px 16px;font-family:inherit;font-size:16px;font-weight:700;line-height:1.3;text-decoration:none;cursor:pointer}
 .b{flex:1;background:#1d4f91;color:#fff}
 .go .v{flex:1 0 100%;border:2px solid #1d4f91;background:#fff;color:#1d4f91}
@@ -41,7 +49,7 @@ ul{list-style:none;margin:0;padding:0}
 footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 @media(max-width:420px){table{font-size:14px}th,td{padding-right:4px}section{padding:14px 12px}h1{font-size:23px}td i{margin-left:0}}
 /* 등수와 점수(live.js가 채움). 다 채울 때까지 자리를 비워 두어 아래 글이 밀리지 않게 */
-#lv{min-height:350px}
+#lv{min-height:300px}
 #lv.ok{min-height:0}
 #lv h3{margin:16px 0 8px;font-size:15px}
 .lvR{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;margin-top:8px;border-radius:12px;padding:6px 8px 6px 14px;background:#fff3c4;color:#4d3800;font-size:15px;line-height:1.35;text-decoration:none}
@@ -89,3 +97,5 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .ftG small{display:block;font-size:13px;font-weight:400;color:#4a5058}
 .ftG em{display:block;margin-top:7px;font-size:13.5px;font-style:normal;font-weight:700;color:#1e6b30}
 .lvC a.lvS{background:#e3f4e8;color:#1e5f2e}
+@media(max-height:720px){.tp .ftG{padding:8px 12px}.tp .ftG span{margin-top:3px;font-size:14.5px}.tp .ftG small{-webkit-line-clamp:1}.tp .ftG em{margin-top:4px}}
+@media(min-width:600px){.tp{min-height:180px}.tp .ftG{display:grid;grid-template-columns:repeat(3,1fr);gap:0 14px}.tp .ftG b,.tp .ftG em{grid-column:1/-1}.tp .ftG small{-webkit-line-clamp:3}}
