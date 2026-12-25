@@ -19,13 +19,26 @@
       const [R, A, K] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
       return { rank: R.map(r => ({ t: r.t, say: r.say, tab: r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info' })), live: q && q.s != null ? { s: q.s, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
-    return { one, all: () => window.__live.all(), kids: () => window.__kid.all() };
+    return { one, all: () => window.__live.all(), kids: () => window.__kid.all(), near: window.__near };
   };
   if (typeof document === 'undefined') module.exports = { make, APT };   // 검사용(page_live_check.js)
   else {
-    const box = document.getElementById('lv');
+    const M = make((f, o) => fetch('../../okjeong/' + f, o)), box = document.getElementById('lv'), $ = i => document.getElementById(i), N = M.near;
+    /* 지도 단지 창의 '이번 달' 세 칸, 관리비 1년 비교, '동네' 칸과 같은 것(2026-12-25). 셈과 글은 지도의 near/block.html 그대로. 자료가 없거나 못 받으면 칸을 뺌 */
+    const fill = (id, f) => { const E = $(id); if (E) f(E, E.dataset.n, t => `../../okjeong/#apt=${E.dataset.s}&tab=${t}`).then(ok => { if (ok) E.classList.add('ok'); else E.remove(); }).catch(e => { console.warn(id, e); E.remove(); }); };
+    fill('nwM', async (E, name, url) => {
+      const T = await N.month(name); if (T.length < 2) return false; E.style.gridTemplateColumns = `repeat(${T.length},1fr)`;
+      E.innerHTML = T.map(t => `<a href="${url(t.k)}" data-c="이번 달 / ${{ pop: '주민', fee: '관리비', price: '거래' }[t.k]}"><small>${t.t}</small><b>${t.b}</b><small>${t.s}</small></a>`).join(''); return true;
+    });
+    fill('nwF', async (E, name) => { const y = await N.yearOf(name), h = y && N.yearHTML(y), D = E.querySelector('div'); if (!h) return false; D.innerHTML = `<p class="nwC">${y.ym.slice(0, 4)}년 ${+y.ym.slice(4)}월분 한 집 평균 <b>${y.now}만 원</b></p>` + h; D.querySelector('.nwB').dataset.c = '관리비 달 고르기'; N.bars(D); return true; });
+    fill('nwN', async (E, name, url) => {
+      const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), B = E.querySelector('div'), esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); if (!S.length && !D) return false;
+      B.innerHTML = (S.length ? `<h3 class="nwH">🚧 가까운 곳에 생겨요</h3><ul class="nwS">${S.map(q => `<li><a href="${url('near')}" data-c="생길 것 보기"><i>${q.i}</i><span>${esc(q.n)}<small>${q.s}</small></span><em>${q.d} ›</em></a></li>`).join('')}</ul>` : '')
+        + (D ? `<h3 class="nwH" id="nwL">🏢 우리 동은 어디와 가까울까요?</h3><div class="nwD" role="group" aria-labelledby="nwL" data-c="동 고르기">${D.L.map(q => `<button type="button" aria-pressed="false">${esc(q.d)}동</button>`).join('')}</div><div class="nwO" aria-live="polite"><p>동을 누르면 초등학교, 역, 큰길까지 거리가 나와요.</p></div>` : '') + '<p>곧게 잰 거리라 실제 걷는 길은 더 멀어요.</p>';
+      const L = [...B.querySelectorAll('.nwD button')]; L.forEach((b, i) => { b.onclick = () => { for (const q of L) q.setAttribute('aria-pressed', q === b); B.querySelector('.nwO').innerHTML = N.dongHTML(D, D.L[i]); }; }); return true;
+    });
     if (box) (async () => {
-      const q = await make((f, o) => fetch('../../okjeong/' + f, o)).one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
+      const q = await M.one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
       const url = t => `../../okjeong/#apt=${box.dataset.s}&tab=${t}`, more = '<span class="lvB">상세보기 ›</span>';
       box.querySelector('.lvW').outerHTML = (q.rank.length ? `<div class="lvC">${q.rank.map(r => `<a href="${url(r.tab)}" aria-label="${r.say}" data-c="등수 상세보기">${r.t}</a>`).join('')}</div>` : '')
         + (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${more}</a></div>` : '')

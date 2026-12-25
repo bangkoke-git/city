@@ -50,14 +50,14 @@ def get(path):
         raise
 
 
-def call(svc, op, **q):
+def call(svc, op, tries=6, **q):
     key = os.environ.get('DATA_GO_KR_KEY', '').strip()
     if not key:
         raise SystemExit('인증키(DATA_GO_KR_KEY)가 없음')
     key = key if '%' in key else urllib.parse.quote(key, safe='')
     path = f'{ROOT}{svc}/{op}?serviceKey={key}&' + urllib.parse.urlencode({**q, '_type': 'json'})
     why = ''
-    for n in range(6):
+    for n in range(tries):
         if n:
             time.sleep(min(20, 3 * n))
         try:
@@ -193,7 +193,7 @@ def past(got, end):
     bad, new = [], {}
 
     def one(q):
-        if time.time() > end or len(bad) >= 6:
+        if time.time() > end or len(bad) >= 6 and len(bad) * 5 > len(new):   # 거의 다 실패하면 그만
             return
         try:
             new[q] = total(*q)
@@ -311,6 +311,7 @@ def main():
     full = '--full' in sys.argv or (NOW.day in (1, 11, 21) and NOW.hour < 6)   # 그날 첫 차례에만
     got = {want[k][0]: {x: y for x, y in v.items() if x != 'note'} for k, v in cur.items() if k in want}
     end, down = time.time() + 14 * 60, []
+    only = '--past' in sys.argv   # 지난 달만 채우기(처음 한 번에 많이 받을 때)
 
     def one(code):
         old = got.get(code)
@@ -343,12 +344,11 @@ def main():
         return code, why
     codes = sorted({w[0] for w in want.values()}, key=lambda c: (not odd(got.get(c) or {}), (got.get(c) or {}).get('ym', '')))   # 평형이 빈 단지 먼저, 그다음 오래된 것부터
     with cf.ThreadPoolExecutor(2) as ex:
-        for code, why in ex.map(one, codes):
+        for code, why in ex.map(one, [] if only else codes):
             print(code, why, got.get(code), flush=True)
     for v in got.values():
         tidy(v)
-    if len(down) < 6:
-        past(got, end)
+    past(got, end)   # 이번 달이 아직 안 나온 단지는 위에서 오류(코드 04)가 나므로 그 수와 상관없이 받음
     if os.environ.get('GITHUB_REF') != 'refs/heads/main':   # 시험은 저장하지 않으니 기록에서 볼 수 있게
         for code, v in got.items():
             print('MON', code, json.dumps(v['mon']))
