@@ -23,16 +23,28 @@ const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/l
     if (no.length) bad.push([a[0], no]);
   }
   /* '이런 분께'·인구 한 줄·가성비(fit): 글에 적힌 숫자를 원래 자료에서 따로 셈해 견줌 */
-  const I = J('info').names, U = {}; let f = 0, h = 0, w = 0, none = [];
+  const N = J('south'), KD = J('kid'), I = J('info').names, U = {}; let f = 0, h = 0, w = 0, none = [];
   for (const sc of [0, 1, 2, 3]) { let was = 0; for (const r of await M.rank.rank('worth', { sc })) { w++; const q = A[r.name], t = of(D.rank, r.name)[2].filter(t => t[3] >= 3).sort((x, y) => y[3] - x[3] || y[2] - x[2])[0], s = t[1] && t[1] < t[0] * 1.9 ? t[1] : t[0] * 1.31, u = Math.round(t[2] / s * 3.3058), lo = [70, 60, 50, 0][sc], hi = [100, 69, 59, 49][sc]; U[key(r.name)] = u; if (num(r.v.replace(/<.*?>|1평당/g, '')) !== u || u < was || q.s < lo || q.s > hi || !r.sub.includes(`거주 점수 ${q.s}점`)) bad.push([r.name, '가성비', r.v, u]); was = u; } }
   for (const name of Object.keys(A)) {
     const L = await M.fit.good(name), p = await M.fit.pop(name), i = of(I, name) || {}, a = of(P.ages, name), say = t => (L.find(q => q.who === t) || {}).say, no = []; f += L.length; if (!L.length) none.push(name);
     const eq = (t, v) => { const s = say(t); if (s && !v(s)) no.push(t + ': ' + s); };
     eq('주차 걱정을 덜고 싶은 분', s => s.includes((i.pk / i.n).toFixed(2) + '대')); eq('큰 단지를 좋아하는 분', s => num(s) === i.n); eq('전철로 다니는 분', s => { const t = i.st2 || i.st; return s === `${t[0]}까지 약 ${t[1].toFixed(1)}km` && !t[2]; }); eq('집값을 아끼고 싶은 분', s => num(s.split('(')[1].replace('1평당', '')) === U[key(name)]); eq('서울로 버스를 타고 다니는 분', s => +/버스 (\d+)개/.exec(s)[1] === A[name].x.day); eq('가게와 병원이 가까워야 하는 분', s => +/의원 (\d+)곳/.exec(s)[1] === A[name].x.c[1]);
     eq('관리비를 아끼고 싶은 분', s => { const d = of(F, name), T = (d.ty || []).reduce((x, t) => x + t[0] * t[2], 0) || d.area, v = num(s.replace('1평당', '')); return [d.cm + d.iv + d.rs, (d.pre || [])[1]].some(c => Math.round(c / T * 3.3058) === v); });
+    /* 새 장점(2026-12-25): 나들목·버스·슈퍼·어린이집·정남향·CCTV·승강기·찻길을 원래 자료에서 따로 셈 */
+    { const Q = (of(Z, name) || []).filter(Array.isArray), to = (x, z) => Math.min(...Q.map(q => Math.hypot(q[1] - x, q[2] - z))), m10 = v => Math.max(1, Math.round(v / 10)) * 10, has = r => r[0].replace(/^공립\s*/, ''), s2 = of(N, name);
+      eq('차로 다니는 분', s => num(/약 [\d,]+/.exec(s)[0]) === m10(Math.min(...[[-1146, -1566], [898, -1509], [-3749, -3624]].map(p => to(...p)))));
+      eq('어린이집에 보낼 아이가 있는 분', s => { const r = KD.c.find(r => r[5] === '국공립' && s.startsWith(`국공립 ${has(r)}이 `)); return r && +/정원 (\d+)명/.exec(s)[1] === r[6] && to(r[2], r[3]) <= 60 && (!/가장 커요/.test(s) || r[6] === Math.max(...KD.c.filter(r => r[5] === '국공립').map(r => r[6]))); });
+      eq('유치원에 보낼 아이가 있는 분', s => KD.k.some(r => s.includes(r[0]) && to(r[2], r[3]) <= 80)); eq('장보기가 편해야 하는 분', s => { const d = Math.min(...KD.s.filter(r => r[1] === 'm').map(r => to(r[2], r[3]))); return /단지 안/.test(s) ? d <= 30 : d <= num(/약 [\d,]+/.exec(s)[0]) + 5; });
+      eq('소아과가 가까워야 하는 분', s => num(/약 [\d,]+/.exec(s)[0]) === m10(Math.min(...KD.h.filter(r => r[8] === 1).map(r => to(r[2], r[3])))));
+      eq('햇빛이 잘 드는 집을 찾는 분', s => /모든 집/.test(s) ? s2[0] === s2[1] : +/약 (\d+)집/.exec(s)[1] === Math.round(s2[0] / s2[1] * 100)); eq('안전을 꼼꼼히 보는 분', s => +/CCTV (\d+)/.exec(s)[1] === Math.round(i.cc / i.n * 100)); eq('승강기를 오래 기다리기 싫은 분', s => +/약 (\d+)세대/.exec(s)[1] === Math.round(i.n / i.el));
+      eq('찻길에서 떨어진 집을 찾는 분', s => { const v = num(s); return Q.filter(q => q[3] >= v).length * 2 >= Q.length; }); eq('앞으로 생길 전철역을 보는 분', s => s.includes(`약 ${i.st[1].toFixed(1)}km (7호선, ${i.st[2]}년`)); eq('서울로 버스를 타고 출퇴근하는 분', s => { const L = /버스 (\d+)개 (?:모두|가운데 (\d+)개)/.exec(s); return +L[1] === A[name].x.day + A[name].x.rush && (!L[2] || +L[2] < +L[1]); });
+      eq('학원이 가까워야 하는 분', s => { const c = APT.find(q => q[0].replace(/\s/g, '') === name.replace(/\s/g, '')), L = KD.a.filter(r => Math.hypot(r[2] - c[2], r[3] - c[3]) <= 500), y = L.filter(r => r[5] === '예체능').length; return s.includes(`공부 학원 ${L.length - y}곳, 예체능 학원 ${y}곳`); }); }
     if (a && p) { h++; const s = a.reduce((x, y) => x + y, 0), m = Math.max(...a), e = /, (\d+)%/.exec(p.L[0]), k = of(P.names, name); if (+e[1] !== Math.round(m / s * 100)) no.push('나이대'); if (p.L[2] && num(p.L[2]) !== +(k[0] / k[2]).toFixed(1)) no.push('한 집'); }
     if (no.length) bad.push([name, no]);
   }
+  /* 정남향·유치원 순위(2026-12-25): 비율과 차례 */
+  { let was = 101; for (const r of await M.rank.rank('south', { all: 1 })) { const v = of(N, r.name), p = v[0] / v[1] * 100; if (Math.abs(parseFloat(r.v) - p) > .051 || p > was + .051 || v[2].length > v[4] || (v[2].length === v[4]) !== (v[0] === v[1])) bad.push([r.name, '정남향', r.v]); was = p; }
+    const G = J('kinder').k, s = r => r[5].reduce((x, y) => x + y, 0); for (const [k, f] of [['kroom', r => s(r) / r[4] * 100], ['kmany', s], ['kcls', r => (s(r) - r[5][4]) / (r[10][7] - r[10][8])], ['ktch', r => s(r) / r[10][3]]]) for (const q of await M.rank.rank(k, { all: 1 })) { const r = G.find(r => r[0] === q.name); if (Math.abs(parseFloat(q.v.replace(',', '')) - f(r)) > .051) bad.push([q.name, k, q.v]); } }
   console.log('장점', f, '개, 하나도 없는 곳', none.length, none.join(', '), '· 인구 한 줄', h, '곳, 가성비', w, '곳');
   console.log('이번 달 칸', m, '개, 1년 전 관리비', y1, '곳, 동', g, '개');
   console.log('거주 점수', n, '곳, 등수', r, '개, 표에 있는 이름', APT.length, '곳, 틀린 곳', bad.length); if (bad.length || n < 80 || !r || m < 200 || g < 800) { console.log(bad); process.exit(1); }
