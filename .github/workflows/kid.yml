@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: run   # 10일 넘게 계속 못 받을 때만 실패로 끝남
-        run: python3 .github/scripts/kid.py e; cat okjeong/hosp.json
+        run: python3 .github/scripts/steady.py kid 10 45 python3 .github/scripts/kid.py
         env:   # 인증키는 모두 GitHub 비밀값에만 있음
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
