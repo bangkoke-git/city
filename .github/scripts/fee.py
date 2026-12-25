@@ -209,6 +209,23 @@ def past(got, end):
         print('지난 달 채움', len(new), '/', len(todo), '실패', len(bad), sorted(set(bad))[:3])
 
 
+FILL = 3   # 사용승인(입주 시작) 달부터 이만큼은 빈집이 많아 관리비가 적게 나옴
+
+
+def young(F):
+    """새 단지의 입주 초기 달을 0(자료 없음)으로: 반만 찬 달과 견주면 '1년 새 크게 올랐다'처럼 틀리게 보임. 가장 최근 달은 그대로"""
+    key = lambda t: re.sub(r'\s', '', t)
+    try:
+        use = {key(k): str(v.get('use') or '')[:6] for k, v in json.load(open('okjeong/info.json', encoding='utf-8'))['names'].items()}
+    except Exception:
+        return
+    for k, v in F.items():
+        u = use.get(key(k)) or '0'
+        for ym in v.get('mon', {}):
+            if ym != v['ym'] and u != '0' and (int(ym[:4]) - int(u[:4])) * 12 + int(ym[4:]) - int(u[4:]) < FILL:
+                v['mon'][ym] = 0
+
+
 # 땅 번호가 여럿이거나(파티오포레 1·4·6단지) K-apt 주소에 땅 번호가 빠진 단지만. 나머지는 K-apt 주소에서 읽음
 LOTS = {
     'A10020228': ['904-1', '909-1', '911-1'],   # 파티오포레 1·4·6단지
@@ -353,6 +370,7 @@ def main():
         for code, v in got.items():
             print('MON', code, json.dumps(v['mon']))
     new = {k: {**got[w[0]], **({'note': w[1]} if len(w) > 1 else {})} for k, w in want.items() if got.get(w[0])}
+    young(new)
     if new and new != cur:
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new.items()) + '\n}\n')
