@@ -216,9 +216,11 @@ def page(p, L, I, F, P, D):
 <h1>{esc(name)}</h1>
 <p class="w">{esc(where)}{f' <em>{stage}</em>' if stage else ''}</p>
 <figure><img src="../img/{img}.jpg" width="1200" height="630" alt="{esc(name)}을 3D 지도에서 내려다본 모습"><figcaption>3D 지도에서 찍은 그림이에요. 실제 모습과 조금 다를 수 있어요.</figcaption></figure>
-<p class="go"><a class="b" href="../../okjeong/#apt={slug}" data-c="지도로 보기">3D 지도에서 둘러보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button><a class="b v" href="../../okjeong/#apt={slug}&amp;tab=vs" data-c="비교하기">⚖️ 다른 아파트와 비교하기</a></p>
+<p class="go"><a class="b" href="../../okjeong/#apt={slug}" data-c="지도로 보기">3D 지도로 보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>
+{'' if pre else f'<div class="tp" id="tp" data-n="{esc(name)}" data-s="{slug}"><p>점수를 계산하고 있어요…</p></div>'}
+<p class="go"><a class="b v" href="../../okjeong/#apt={slug}&amp;tab=vs" data-c="비교하기">⚖️ 다른 아파트와 비교하기</a></p>
 '''
-    body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐
+    body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐. 거주 점수와 '이런 분께'는 첫 화면(#tp)에(2026-12-25 사용자)
     if R:
         body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="ftM" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
     body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 이번 달 칸과 함께 live.js가 채움. 자료가 없으면 칸이 사라짐
