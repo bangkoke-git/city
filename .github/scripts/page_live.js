@@ -33,7 +33,7 @@
     /* '이런 분께 잘 맞아요'와 사는 사람 한 줄(2026-12-25 사용자). 글은 지도의 fit/block.html 그대로 */
     fill('ftM', async (E, name, url) => {
       const [L, p] = await Promise.all([M.fit.best(name).catch(() => []), M.fit.pop(name).catch(() => null)]); if (!L.length && !p) return false;
-      E.innerHTML = (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}</a>` : '') + (p ? `<a class="nwL" href="${url('pop')}" data-c="사는 사람 상세보기"><span><b>👨‍👩‍👧 어떤 사람들이 살까요?</b><small>${p.head}</small></span>${MORE}</a>` : ''); return true;
+      E.innerHTML = (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : '') + (p ? `<a class="nwL" href="${url('pop')}" data-c="사는 사람 상세보기"><span><b>👨‍👩‍👧 어떤 사람들이 살까요?</b><small>${p.head}</small></span>${MORE}</a>` : ''); return true;
     });
     fill('nwN', async (E, name, url) => {
       const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), R = []; if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
