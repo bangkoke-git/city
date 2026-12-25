@@ -1,12 +1,15 @@
-"""학교 급식(지도의 학교 창, sims/sch/block.html) 자료 okjeong/meal.json을 새로 받음(meal.yml이 날마다 새벽). 출처 = 나이스 교육정보 개방 포털(NEIS_KEY, 찍지 않음).
+"""학교 급식·일정·기본 정보(지도의 학교 창, sims/sch/block.html) 자료 okjeong/meal.json을 새로 받음(meal.yml이 날마다 새벽). 출처 = 나이스 교육정보 개방 포털(NEIS_KEY, 찍지 않음).
 학교는 나이스 학교 목록에서 '경기도 양주시' 주소로 저절로 찾음 → 지도에 새 학교를 지어도 할 일 없음(남양주시·다른 시의 같은 이름 학교는 주소로 빠짐).
 meal.json = {at: 받은 날, to: 물어본 마지막 날, m: {학교 이름: {날짜: [[끼니, 열량, [[음식, '알레르기 번호.번호'], …]], …]}}}. 오늘부터 급식이 있는 날 KEEP일치만 둠(며칠 못 받아도 이어서 보이게). 급식이 하나도 안 올라온 학교는 {}
+s: {학교: [[첫날, 끝날, 이름, 학년('12' = 1·2학년만, 모두면 '')], …]} 아직 안 끝난 일정(토요휴업일과 공휴일은 뺌, 방학처럼 날마다 한 줄씩 오는 것은 하나로), i: {학교: [전화, 홈페이지, 세운 날]}
 한 학교만 안 받아지면 그 학교는 지난 자료를 그대로 두고, 절반 넘게 안 받아지면 지난 파일을 통째로 두고 끝 번호 75(steady.py)"""
 import concurrent.futures, datetime, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 from steady import MISS
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../okjeong/meal.json')
-KEEP, AHEAD = 7, 60   # 두는 급식 날 수, 앞으로 며칠까지 물을지(방학이 길어도 다음 급식 날이 나오게)
+KEEP, AHEAD = 7, 60
+BACK, FAR, MOST = 60, 150, 14   # 일정: 지난 며칠부터(이미 시작한 방학), 앞으로 며칠까지, 많아야 몇 개
+#  # 두는 급식 날 수, 앞으로 며칠까지 물을지(방학이 길어도 다음 급식 날이 나오게)
 
 
 class No(Exception):
@@ -58,21 +61,45 @@ def meals(code, a, b):
     return {d: D[d] for d in sorted(D)[:KEEP]}
 
 
+def plans(code, a, b, now):
+    D = {}
+    for r in every('SchoolSchedule', SD_SCHUL_CODE=code, AA_FROM_YMD=a, AA_TO_YMD=b):
+        n = re.sub(r'\s+', ' ', html.unescape(r.get('EVENT_NM') or '')).strip()
+        if not n or '토요휴업' in n or r.get('SBTR_DD_SC_NM') == '공휴일' and not re.search('재량|개교', n):
+            continue
+        g = [r.get(k + '_GRADE_EVENT_YN') for k in ('ONE', 'TW', 'THREE', 'FR', 'FIV', 'SIX')]; on = ''.join(str(i + 1) for i, v in enumerate(g) if v == 'Y')
+        D.setdefault((n, '' if all(v in ('Y', '*') for v in g) else on), set()).add(r['AA_YMD'])
+    day, out = lambda t: datetime.datetime.strptime(t, '%Y%m%d').date(), []
+    for (n, g), S in D.items():
+        L = sorted(S); s = e = L[0]
+        for t in L[1:] + ['']:
+            if t and (day(t) - day(e)).days <= (5 if '방학' in n else 3 if day(e).weekday() == 4 else 1):   # 주말과 공휴일에 끊긴 것은 이음
+                e = t; continue
+            out.append([s, e, n, g]); s = e = t
+    return sorted(q for q in out if q[1] >= now)[:MOST]
+
+
 def main():
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date(); a, b = (f'{d:%Y%m%d}' for d in (now, now + datetime.timedelta(AHEAD)))
     try:
         with open(OUT, encoding='utf-8') as f:
-            old = json.load(f)['m']
+            was = json.load(f)
     except FileNotFoundError:
-        old = {}
+        was = {}
+    old, oldS = was.get('m', {}), was.get('s', {})
     names = sys.argv[1:]   # 시험: 학교 이름을 적으면 그 학교만(인증키 없이도 됨)
     try:
         L = [r for n in names for r in every('schoolInfo', SCHUL_NM=n)] if names else every('schoolInfo', LCTN_SC_NM='경기도')
     except No as e:
         print('학교 목록을 못 받음', e); return MISS
     S = {r['SCHUL_NM']: r['SD_SCHUL_CODE'] for r in L if re.match(r'\s*경기도 양주시\s', r.get('ORG_RDNMA') or '')}; new, bad = {}, []
+    info = {r['SCHUL_NM']: [(r.get(k) or '').strip() for k in ('ORG_TELNO', 'HMPG_ADRES', 'FOND_YMD')] for r in L if r['SCHUL_NM'] in S}; pa, pb = (f'{now + datetime.timedelta(n):%Y%m%d}' for n in (-BACK, FAR)); sch = {}
 
     def one(n):
+        try:
+            sch[n] = plans(S[n], pa, pb, a)
+        except No as e:   # 일정만 못 받으면 지난 일정을 그대로
+            print(n, '일정', e); sch[n] = [q for q in oldS.get(n, []) if q[1] >= a]
         try:
             return n, meals(S[n], a, b)
         except No as e:
@@ -83,10 +110,11 @@ def main():
                 bad.append(f'{n} {v}'); v = {d: x for d, x in old.get(n, {}).items() if d >= a}
             new[n] = v
     print(f'양주시 학교 {len(S)}곳, 급식이 올라온 곳 {sum(map(bool, new.values()))}곳, 실패(지난 값 유지) {len(bad)}곳', bad)
+    print(f'일정이 있는 곳 {sum(map(bool, sch.values()))}곳, 전화 {sum(bool(v[0]) for v in info.values())}곳, 홈페이지 {sum(bool(v[1]) for v in info.values())}곳')
     if not S or len(bad) * 2 > len(S):
         return MISS
     with open(OUT, 'w', encoding='utf-8') as f:   # 학교마다 한 줄
-        f.write(json.dumps({'at': a, 'to': b}, ensure_ascii=False)[:-1] + ', "m": {\n' + ',\n'.join(json.dumps(n, ensure_ascii=False) + ': ' + json.dumps(v, ensure_ascii=False, separators=(',', ':')) for n, v in new.items()) + '\n}}\n')
+        f.write(json.dumps({'at': a, 'to': b}, ensure_ascii=False)[:-1] + ', "m": {\n' + ',\n'.join(json.dumps(n, ensure_ascii=False) + ': ' + json.dumps(v, ensure_ascii=False, separators=(',', ':')) for n, v in new.items()) + '\n},\n' + ',\n'.join(f'"{k}": {{\n' + ',\n'.join(json.dumps(n, ensure_ascii=False) + ': ' + json.dumps(D[n], ensure_ascii=False, separators=(',', ':')) for n in sorted(D)) + '\n}' for k, D in (('s', sch), ('i', info))) + '}\n')
     return 0
 
 
