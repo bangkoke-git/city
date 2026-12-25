@@ -92,6 +92,9 @@ def photo(slug):
     return os.path.basename(f[-1])[:-4] if f else ''
 
 
+FACN = {'노인정': '경로당', '보육시설': '어린이집', '문고': '작은 도서관', '어린이놀이터': '놀이터', '커뮤니티공간': '커뮤니티 공간', '자전거보관소': '자전거 보관소', '주민공동시설': '주민 공동 시설'}   # 지도 단지 창(sims/fee/block.html)과 같게
+
+
 def facts(p, I, F, P):
     k = key(p['name'])
     i, f, q = I.get(k, {}), F.get(k, {}), P.get(k)
@@ -117,6 +120,10 @@ def facts(p, I, F, P):
         R.append(('사는 사람', ('약 ' + n(round(q[0] / 10) * 10) if q[1] else n(q[0])) + '명', '행정안전부 주민등록 인구 기준'))
     if i.get('bld'):
         R.append(('시공사', i['bld'], ''))
+    if i.get('fac'):
+        R.append(('주민 시설', ', '.join(FACN.get(t, t) for t in i['fac']), ''))
+    if i.get('tel'):
+        R.append(('관리사무소', i['tel'], ''))
     return R
 
 
