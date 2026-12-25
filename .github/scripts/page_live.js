@@ -6,7 +6,7 @@
 {
   const APT = /*@APT*/[]/*@APT_E*/;
   /* 등수마다 지도에서 열 칸. 새 등수가 생겼는데 여기 없으면 기본 정보 칸 */
-  const TAB = { deal: 'price', top: 'price', fee: 'fee', kid: 'pop', age: 'pop' };
+  const TAB = { deal: 'price', top: 'price', worth: 'price', fee: 'fee', kid: 'pop', age: 'pop' };
   const make = fetch => {
     const FAKE = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined : FAKE, set: () => true, apply: () => FAKE, construct: () => FAKE });
     const none = () => {}, key = t => t.replace(/\s+/g, '').toLowerCase();
@@ -17,9 +17,9 @@
     /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), kid 나이대별 점수} */
     const one = async name => {
       const [R, A, K] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
-      return { rank: R.map(r => ({ t: r.t, say: r.say, tab: r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info' })), live: q && q.s != null ? { s: q.s, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
-    return { one, all: () => window.__live.all(), kids: () => window.__kid.all(), near: window.__near };
+    return { one, all: () => window.__live.all(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rank: window.__rank };
   };
   if (typeof document === 'undefined') module.exports = { make, APT };   // 검사용(page_live_check.js)
   else {
@@ -30,6 +30,11 @@
       const T = await N.month(name); if (T.length < 2) return false; E.style.gridTemplateColumns = `repeat(${T.length},1fr)`;
       E.innerHTML = T.map(t => `<a href="${url(t.k)}" data-c="이번 달 / ${{ pop: '주민', fee: '관리비', price: '거래' }[t.k]}"><small>${t.t}</small><b>${t.b}</b><small>${t.s}</small>${MORE}</a>`).join(''); return true;
     });
+    /* '이런 분께 잘 맞아요'와 사는 사람 한 줄(2026-12-25 사용자). 글은 지도의 fit/block.html 그대로 */
+    fill('ftM', async (E, name, url) => {
+      const [L, p] = await Promise.all([M.fit.best(name).catch(() => []), M.fit.pop(name).catch(() => null)]); if (!L.length && !p) return false;
+      E.innerHTML = (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}</a>` : '') + (p ? `<a class="nwL" href="${url('pop')}" data-c="사는 사람 상세보기"><span><b>👨‍👩‍👧 어떤 사람들이 살까요?</b><small>${p.head}</small></span>${MORE}</a>` : ''); return true;
+    });
     fill('nwN', async (E, name, url) => {
       const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), R = []; if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
       E.querySelector('div').innerHTML = R.map(r => `<a class="nwL" href="${url('near')}" data-c="${r[2]}"><span><b>${r[0]}</b><small>${r[1]}</small></span>${MORE}</a>`).join(''); return true;
@@ -37,7 +42,7 @@
     if (box) (async () => {
       const q = await M.one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
       const url = t => `../../okjeong/#apt=${box.dataset.s}&tab=${t}`, more = '<span class="lvB">상세보기 ›</span>';
-      box.querySelector('.lvW').outerHTML = (q.rank.length ? `<div class="lvC">${q.rank.map(r => `<a href="${url(r.tab)}" aria-label="${r.say}" data-c="등수 상세보기">${r.t}</a>`).join('')}</div>` : '')
+      box.querySelector('.lvW').outerHTML = (q.rank.length ? `<div class="lvC">${q.rank.map(r => `<a${r.soft ? ' class="lvS"' : ''} href="${url(r.tab)}" aria-label="${r.say}" data-c="등수 상세보기">${r.t}</a>`).join('')}</div>` : '')
         + (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${more}</a></div>` : '')
         + (q.kid.length ? `<h3>👶 아이와 살기 점수</h3><div class="lvK">${q.kid.map((k, i) => `<a href="${url('kid' + i)}" data-c="아이와 살기 상세보기"><span>${k.t}</span>${k.s == null ? '<b class="no">자료 없음</b>' : `<b>${k.s}점</b>`}${k.est && k.s != null ? '<small>예상</small>' : ''}${more}</a>`).join('')}</div>` : '')
         + '<p>참고용 점수예요. 거주 점수를 누르면 3D 지도에서 순위를, 상세보기를 누르면 이유를 볼 수 있어요.</p>';

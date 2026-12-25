@@ -1,6 +1,6 @@
 """학교 급식·일정·기본 정보(지도의 학교 창, sims/sch/block.html) 자료 okjeong/meal.json을 새로 받음(meal.yml이 날마다 새벽). 출처 = 나이스 교육정보 개방 포털(NEIS_KEY, 찍지 않음).
 학교는 나이스 학교 목록에서 '경기도 양주시' 주소로 저절로 찾음 → 지도에 새 학교를 지어도 할 일 없음(남양주시·다른 시의 같은 이름 학교는 주소로 빠짐).
-meal.json = {at: 받은 날, to: 물어본 마지막 날, m: {학교 이름: {날짜: [[끼니, 열량, [[음식, '알레르기 번호.번호'], …]], …]}}}. 오늘부터 급식이 있는 날 KEEP일치만 둠(며칠 못 받아도 이어서 보이게). 급식이 하나도 안 올라온 학교는 {}
+meal.json = {at: 받은 날, to: 물어본 마지막 날, m: {학교 이름: {날짜: [[끼니, 열량, [[음식, '알레르기 번호.번호'], …], [단백질 g, 칼슘 mg, 탄수화물 g, 지방 g](없는 값은 null, 하나도 없으면 이 칸이 없음)], …]}}}. 오늘부터 급식이 있는 날 KEEP일치만 둠(며칠 못 받아도 이어서 보이게). 급식이 하나도 안 올라온 학교는 {}
 s: {학교: [[첫날, 끝날, 이름, 학년('12' = 1·2학년만, 모두면 '')], …]} 아직 안 끝난 일정(토요휴업일과 공휴일은 뺌, 방학처럼 날마다 한 줄씩 오는 것은 하나로), i: {학교: [전화, 홈페이지, 세운 날]}
 한 학교만 안 받아지면 그 학교는 지난 자료를 그대로 두고, 절반 넘게 안 받아지면 지난 파일을 통째로 두고 끝 번호 75(steady.py)"""
 import concurrent.futures, datetime, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
@@ -51,13 +51,20 @@ def dish(t):
     return [re.sub(r'\s+', ' ', t).strip(), '.'.join(dict.fromkeys(A))]
 
 
+def food(t):
+    """나이스의 NTR_INFO '단백질(g) : 40.2<br/>…' → [단백질, 칼슘, 탄수화물, 지방]. 0이거나 없으면 None"""
+    v = {k: float(x) for k, x in re.findall(r'([가-힣]+)\s*\([^)]*\)\s*:\s*([\d.]+\d|\d)', t or '')}
+    L = [v.get(k) or None for k in ('단백질', '칼슘', '탄수화물', '지방')]
+    return [L] if any(L) else []
+
+
 def meals(code, a, b):
     D = {}
     R = {(r['MLSV_YMD'], r['MMEAL_SC_CODE']): r for r in every('mealServiceDietInfo', SD_SCHUL_CODE=code, MLSV_FROM_YMD=a, MLSV_TO_YMD=b)}
     for _, r in sorted(R.items()):
         L = [e for e in (dish(html.unescape(t)) for t in re.split(r'<br\s*/?>', r['DDISH_NM'] or '')) if e[0]]
         if L:
-            D.setdefault(r['MLSV_YMD'], []).append([r['MMEAL_SC_NM'], (lambda c: round(float(c.group())) if c else None)(re.search(r'[\d.]+', r.get('CAL_INFO') or '')), L])
+            D.setdefault(r['MLSV_YMD'], []).append([r['MMEAL_SC_NM'], (lambda c: round(float(c.group())) if c else None)(re.search(r'[\d.]+', r.get('CAL_INFO') or '')), L, *food(r.get('NTR_INFO'))])
     return {d: D[d] for d in sorted(D)[:KEEP]}
 
 
