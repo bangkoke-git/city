@@ -5,6 +5,7 @@
   관리비와 평형 목록은 다음 차례에 저절로 채워짐
 - 공개된 가장 최근 달을 찾아 새 달이면 받음(1·11·21일에는 고친 숫자가 있을 수 있어 모두 다시 받음).
 - pre = [바로 앞 달, 그 달 전체 금액(원, 공개 안 됐으면 0)]: 단지마다 공개되는 때가 달라서, 순위 메뉴가 모두 같은 달로 견주려고 둠. 달이 바뀌면 지난 값이 옮겨 오고, 없으면 한 번 받음
+- mon = {달: 그 달 단지 전체 금액(원, 공개 안 됐으면 0)}: 가장 최근 달부터 13달. 관리비 칸의 '1년 전 같은 달'과 '1년 평균'에 씀(2026-12-25). 새 단지는 past()가 지난 달을 저절로 채움
 - 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -167,6 +168,47 @@ def size(code, v):
     v['hh'], v['area'] = int(num(i.get('hoCnt'))), round(num(i.get('privArea')), 2)
 
 
+KEEP = 13   # 이번 달 + 지난 열두 달
+
+
+def back(ym, k):
+    for _ in range(k):
+        ym = before(ym)
+    return ym
+
+
+def tidy(v):
+    """이미 받은 두 달을 mon에 옮기고, 13달보다 오래된 달은 뺌"""
+    m = v.setdefault('mon', {})
+    m[v['ym']] = v['cm'] + v['iv'] + v['rs']
+    p = v.get('pre')
+    if p and p[1]:
+        m[p[0]] = p[1]
+    v['mon'] = {k: m[k] for k in sorted(m) if k >= back(v['ym'], KEEP - 1)}
+
+
+def past(got, end):
+    """비어 있는 지난 달 채우기. 1년 전 같은 달부터 받고, 시간이 다 되면 나머지는 다음 차례에"""
+    todo = [(c, back(v['ym'], k)) for k in (12, *range(1, 12)) for c, v in got.items() if back(v['ym'], k) not in v['mon']]
+    bad, new = [], {}
+
+    def one(q):
+        if time.time() > end or len(bad) >= 6:
+            return
+        try:
+            new[q] = total(*q)
+        except ApiError as e:
+            bad.append(str(e))
+    with cf.ThreadPoolExecutor(6) as ex:   # 동시에 10개를 넘기면 정부 서버가 거절함
+        list(ex.map(one, todo))
+    for (c, ym), t in new.items():
+        got[c]['mon'][ym] = t
+    for v in got.values():
+        v['mon'] = {k: v['mon'][k] for k in sorted(v['mon'])}
+    if todo:
+        print('지난 달 채움', len(new), '/', len(todo), '실패', len(bad), sorted(set(bad))[:3])
+
+
 # 땅 번호가 여럿이거나(파티오포레 1·4·6단지) K-apt 주소에 땅 번호가 빠진 단지만. 나머지는 K-apt 주소에서 읽음
 LOTS = {
     'A10020228': ['904-1', '909-1', '911-1'],   # 파티오포레 1·4·6단지
@@ -303,6 +345,13 @@ def main():
     with cf.ThreadPoolExecutor(2) as ex:
         for code, why in ex.map(one, codes):
             print(code, why, got.get(code), flush=True)
+    for v in got.values():
+        tidy(v)
+    if len(down) < 6:
+        past(got, end)
+    if os.environ.get('GITHUB_REF') != 'refs/heads/main':   # 시험은 저장하지 않으니 기록에서 볼 수 있게
+        for code, v in got.items():
+            print('MON', code, json.dumps(v['mon']))
     new = {k: {**got[w[0]], **({'note': w[1]} if len(w) > 1 else {})} for k, w in want.items() if got.get(w[0])}
     if new and new != cur:
         with open(OUT, 'w', encoding='utf-8') as f:
