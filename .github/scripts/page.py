@@ -92,6 +92,7 @@ def photo(slug):
     return os.path.basename(f[-1])[:-4] if f else ''
 
 
+DUP = ' class="dup"'   # '이번 달' 세 칸이 채워지면 숨김(같은 숫자를 두 번 안 보이게). 검색 엔진과 칸을 못 채운 때를 위해 글은 남겨 둠
 FACN = {'노인정': '경로당', '보육시설': '어린이집', '문고': '작은 도서관', '어린이놀이터': '놀이터', '커뮤니티공간': '커뮤니티 공간', '자전거보관소': '자전거 보관소', '주민공동시설': '주민 공동 시설'}   # 지도 단지 창(sims/fee/block.html)과 같게
 
 
@@ -207,10 +208,8 @@ def page(p, L, I, F, P, D):
 '''
     body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐
     if R:
-        body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
-    if len([1 for v in ((F.get(k) or {}).get('mon') or {}).values() if v]) > 1:
-        body += f'<section id="nwF" data-n="{esc(name)}"><h2>관리비 1년 비교</h2><div></div></section>\n'
-    body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 셋 다 live.js가 채움. 자료가 없으면 칸이 사라짐
+        body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
+    body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 이번 달 칸과 함께 live.js가 채움. 자료가 없으면 칸이 사라짐
     if pre:
         body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T:

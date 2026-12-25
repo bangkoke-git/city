@@ -24,18 +24,15 @@
   if (typeof document === 'undefined') module.exports = { make, APT };   // 검사용(page_live_check.js)
   else {
     const M = make((f, o) => fetch('../../okjeong/' + f, o)), box = document.getElementById('lv'), $ = i => document.getElementById(i), N = M.near;
-    /* 지도 단지 창의 '이번 달' 세 칸, 관리비 1년 비교, '동네' 칸과 같은 것(2026-12-25). 셈과 글은 지도의 near/block.html 그대로. 자료가 없거나 못 받으면 칸을 뺌 */
-    const fill = (id, f) => { const E = $(id); if (E) f(E, E.dataset.n, t => `../../okjeong/#apt=${E.dataset.s}&tab=${t}`).then(ok => { if (ok) E.classList.add('ok'); else E.remove(); }).catch(e => { console.warn(id, e); E.remove(); }); };
+    /* 지도 단지 창의 '이번 달' 세 칸과 '동네' 칸을 짧게(2026-12-25 사용자: 소개 페이지는 함축적으로, 상세보기를 누르면 지도의 그 칸으로). 셈과 글은 지도의 near/block.html 그대로. 자료가 없거나 못 받으면 칸을 뺌 */
+    const fill = (id, f) => { const E = $(id); if (E) f(E, E.dataset.n, t => `../../okjeong/#apt=${E.dataset.s}&tab=${t}`).then(ok => { if (ok) E.classList.add('ok'); else E.remove(); }).catch(e => { console.warn(id, e); E.remove(); }); }, MORE = '<span class="lvB">상세보기 ›</span>', esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
     fill('nwM', async (E, name, url) => {
       const T = await N.month(name); if (T.length < 2) return false; E.style.gridTemplateColumns = `repeat(${T.length},1fr)`;
-      E.innerHTML = T.map(t => `<a href="${url(t.k)}" data-c="이번 달 / ${{ pop: '주민', fee: '관리비', price: '거래' }[t.k]}"><small>${t.t}</small><b>${t.b}</b><small>${t.s}</small></a>`).join(''); return true;
+      E.innerHTML = T.map(t => `<a href="${url(t.k)}" data-c="이번 달 / ${{ pop: '주민', fee: '관리비', price: '거래' }[t.k]}"><small>${t.t}</small><b>${t.b}</b><small>${t.s}</small>${MORE}</a>`).join(''); return true;
     });
-    fill('nwF', async (E, name) => { const y = await N.yearOf(name), h = y && N.yearHTML(y), D = E.querySelector('div'); if (!h) return false; D.innerHTML = `<p class="nwC">${y.ym.slice(0, 4)}년 ${+y.ym.slice(4)}월분 한 집 평균 <b>${y.now}만 원</b></p>` + h; D.querySelector('.nwB').dataset.c = '관리비 달 고르기'; N.bars(D); return true; });
     fill('nwN', async (E, name, url) => {
-      const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), B = E.querySelector('div'), esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); if (!S.length && !D) return false;
-      B.innerHTML = (S.length ? `<h3 class="nwH">🚧 가까운 곳에 생겨요</h3><ul class="nwS">${S.map(q => `<li><a href="${url('near')}" data-c="생길 것 보기"><i>${q.i}</i><span>${esc(q.n)}<small>${q.s}</small></span><em>${q.d} ›</em></a></li>`).join('')}</ul>` : '')
-        + (D ? `<h3 class="nwH" id="nwL">🏢 우리 동은 어디와 가까울까요?</h3><div class="nwD" role="group" aria-labelledby="nwL" data-c="동 고르기">${D.L.map(q => `<button type="button" aria-pressed="false">${esc(q.d)}동</button>`).join('')}</div><div class="nwO" aria-live="polite"><p>동을 누르면 초등학교, 역, 큰길까지 거리가 나와요.</p></div>` : '') + '<p>곧게 잰 거리라 실제 걷는 길은 더 멀어요.</p>';
-      const L = [...B.querySelectorAll('.nwD button')]; L.forEach((b, i) => { b.onclick = () => { for (const q of L) q.setAttribute('aria-pressed', q === b); B.querySelector('.nwO').innerHTML = N.dongHTML(D, D.L[i]); }; }); return true;
+      const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), R = []; if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
+      E.querySelector('div').innerHTML = R.map(r => `<a class="nwL" href="${url('near')}" data-c="${r[2]}"><span><b>${r[0]}</b><small>${r[1]}</small></span>${MORE}</a>`).join(''); return true;
     });
     if (box) (async () => {
       const q = await M.one(box.dataset.n); if (!q.live && !q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌

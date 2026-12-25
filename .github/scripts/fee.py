@@ -193,13 +193,13 @@ def past(got, end):
     bad, new = [], {}
 
     def one(q):
-        if time.time() > end or len(bad) >= 6 and len(bad) * 5 > len(new):   # 거의 다 실패하면 그만
+        if time.time() > end or len(bad) >= 20 and len(bad) > len(new):   # 거의 다 실패하면 그만
             return
         try:
             new[q] = total(*q)
         except ApiError as e:
             bad.append(str(e))
-    with cf.ThreadPoolExecutor(6) as ex:   # 동시에 10개를 넘기면 정부 서버가 거절함
+    with cf.ThreadPoolExecutor(2) as ex:   # 여섯이 함께 물으면 절반이 오류 코드 04(2026-12-25에 재 봄)
         list(ex.map(one, todo))
     for (c, ym), t in new.items():
         got[c]['mon'][ym] = t
