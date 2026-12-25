@@ -6,6 +6,7 @@
 - 공개된 가장 최근 달을 찾아 새 달이면 받음(1·11·21일에는 고친 숫자가 있을 수 있어 모두 다시 받음).
 - pre = [바로 앞 달, 그 달 전체 금액(원, 공개 안 됐으면 0)]: 단지마다 공개되는 때가 달라서, 순위 메뉴가 모두 같은 달로 견주려고 둠. 달이 바뀌면 지난 값이 옮겨 오고, 없으면 한 번 받음
 - mon = {달: 그 달 단지 전체 금액(원, 공개 안 됐으면 0)}: 가장 최근 달부터 13달. 관리비 칸의 '1년 전 같은 달'과 '1년 평균'에 씀(2026-12-25). 새 단지는 past()가 지난 달을 저절로 채움
+- no = 공개 기한이 지났는데 K-apt에 아직 없는 달(확인한 것만). 새 달이 올라오면 저절로 사라짐
 - 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -145,21 +146,42 @@ def total(code, ym):
     return sum(group(g, code, ym) for g in (COMMON, INDIV, RESERVE))
 
 
-def empty(code, ym, sure=False):
-    """아직 덜 올라온 달(인건비나 전기료가 0)"""
-    return won(COMMON[0], COMMON[1][0], code, ym, sure) <= 0 or won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym, sure) <= 0
+def empty(code, ym, sure=False, seen=None):
+    """아직 덜 올라온 달(인건비나 전기료가 0). seen에 본 금액을 적어 둠(실행 기록용)"""
+    a = won(COMMON[0], COMMON[1][0], code, ym, sure)
+    b = won(INDIV[0], 'getHsmpElectricityCostInfoV3', code, ym, sure) if a > 0 or seen is not None else 0
+    if seen is not None:
+        seen.append(f'{ym} 인건비 {a:.0f}원 전기료 {b:.0f}원')
+    return a <= 0 or b <= 0
+
+
+def due():
+    """공개 기한이 지난 가장 새 달. 관리비는 다음 달 말일까지 공개하므로 두 달 앞(12월이면 10월분)"""
+    return before(before(f'{NOW:%Y%m}'))
 
 
 def fetch(code, old, full):
-    """(값, 까닭). 새 달이 없으면 지난 값. 아직 덜 올라온 달(인건비나 전기료가 0)은 건너뜀"""
+    """(값, 까닭). 새 달이 없으면 지난 값. 아직 덜 올라온 달(인건비나 전기료가 0)은 건너뜀.
+    기한이 지난 달이 비어 있으면 세 번까지 다시 묻고, 그래도 비면 no = 그 달(창에 '○월분은 아직 공개되지 않았어요'). 물어보다 실패한 달은 no로 적지 않음(2026-12-25)"""
+    err, seen, no = None, [], ''
     for ym in months():
         if old and old['ym'] >= ym and not full:
-            return old, '그대로'
-        if empty(code, ym):
+            break
+        try:
+            if empty(code, ym, ym <= due(), seen if ym <= due() else None):
+                no = max(no, ym) if ym <= due() else no
+                continue
+        except ApiError as e:   # 새 달을 못 물어봤어도 그 앞 달은 이어서 물어봄(전에는 여기서 멈춰 10월분까지 놓칠 수 있었음)
+            err = err or e
             continue
+        old = {k: v for k, v in (old or {}).items() if k != 'no'}
         pre = {'pre': [old['ym'], old['cm'] + old['iv'] + old['rs']]} if old and old['ym'] == before(ym) else {}
-        return {**(old or {}), **pre, 'ym': ym, 'cm': group(COMMON, code, ym), 'iv': group(INDIV, code, ym), 'rs': group(RESERVE, code, ym)}, '새로 받음'
-    return old, '공개된 달 없음'
+        return {**old, **pre, **({'no': no} if no else {}), 'ym': ym, 'cm': group(COMMON, code, ym), 'iv': group(INDIV, code, ym), 'rs': group(RESERVE, code, ym)}, '새로 받음'
+    if err:
+        raise err
+    if old and no:
+        old = {**old, 'no': no}
+    return old, ' '.join(['그대로' if old else '공개된 달 없음', *seen])
 
 
 def size(code, v):
