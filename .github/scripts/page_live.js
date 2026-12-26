@@ -39,6 +39,11 @@
         + (q.live ? `<a class="lvU" href="${url('live')}" data-c="거주 점수 상세보기">👆 누르면 ${q.live.n}가지 항목 점수와 분석이 나와요</a>` : '')
         + (q.live && L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : ''); return true;
     });
+    /* 이름 아래 오른쪽: 많이 본 순위와 오른 계단 수(2026-12-27 사용자). 양주시 30위 안만, 내린 것은 지도의 순위 창에서만 보임 */
+    fill('vw', async (E, name, url) => {
+      const q = await M.rank.seen(name); if (!q) return false; const up = q.up > 0 ? q.up : 0;
+      E.innerHTML = `<a href="${url('vrank')}" aria-label="최근 7일 많이 본 아파트 ${q.no}위${up ? `, 하루 전보다 ${up}계단 위` : ''}. 순위 보기" data-c="많이 본 순위 보기">많이 본 아파트 <b>${q.no}위</b>${up ? ` <i>▲${up}</i>` : ''} ›</a>`; return true;
+    });
     /* 사는 사람 한 줄(2026-12-25 사용자) */
     fill('ftM', async (E, name, url) => {
       const p = await M.fit.pop(name); if (!p) return false;
