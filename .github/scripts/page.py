@@ -222,7 +222,7 @@ def page(p, L, I, F, P, D):
 '''
     body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐. 거주 점수와 '이런 분께'는 첫 화면(#tp)에(2026-12-25 사용자)
     if R:
-        body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="ftM" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
+        body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="ftM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="nwV" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
     body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 이번 달 칸과 함께 live.js가 채움. 자료가 없으면 칸이 사라짐
     if pre:
         body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'

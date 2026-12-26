@@ -17,7 +17,7 @@
     /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), kid 나이대별 점수} */
     const one = async name => {
       const [R, A, K] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
-      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, n: q.I.filter(i => i.p != null).length, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, why: window.__live.why(A, q), n: q.I.filter(i => i.p != null).length, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
     return { one, all: () => window.__live.all(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rank: window.__rank };
   };
@@ -33,13 +33,18 @@
     /* 첫 화면(2026-12-25 사용자: 스크롤 없이 바로 보이게): 거주 점수와 '이런 분께 잘 맞아요'. 글은 지도의 fit/block.html 그대로, 좁은 화면에서 긴 까닭은 말줄임(누르면 지도에서 전부) */
     fill('tp', async (E, name, url) => {
       const [q, L] = await Promise.all([M.one(name), M.fit.best(name).catch(() => [])]); if (!q.live && !L.length) return false;
-      E.innerHTML = (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${MORE}</a></div><a class="lvU" href="${url('live')}" data-c="거주 점수 상세보기">👆 누르면 ${q.live.n}가지 항목 점수와 분석이 나와요</a>` : '')
+      E.innerHTML = (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${MORE}</a></div><p class="lvZ">${q.live.why}</p><a class="lvU" href="${url('live')}" data-c="거주 점수 상세보기">👆 누르면 ${q.live.n}가지 항목 점수와 분석이 나와요</a>` : '')
         + (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : ''); return true;
     });
     /* 사는 사람 한 줄(2026-12-25 사용자) */
     fill('ftM', async (E, name, url) => {
       const p = await M.fit.pop(name); if (!p) return false;
       E.innerHTML = `<a class="nwL" href="${url('pop')}" data-c="사는 사람 상세보기"><span><b>👨‍👩‍👧 어떤 사람들이 살까요?</b><small>${p.head}</small></span>${MORE}</a>`; return true;
+    });
+    /* 관리비가 같은 지역 평균보다 많은지 적은지 한 줄(2026-12-26 사용자). 셈과 글은 지도의 near/block.html vs 그대로, 지도의 관리비 칸을 처음 열었을 때와 같은 숫자 */
+    fill('nwV', async (E, name, url) => {
+      const q = N.vs(await M.rank.calc.fee(), name, -1); if (!q) return false; const [w, s] = N.vsHead(q);
+      E.innerHTML = `<a class="nwL" href="${url('fee')}" data-c="관리비 견주기 상세보기"><span><b>💰 관리비가 ${w}${q.word ? '보다' : '과'} ${s}</b><small>${+q.m.slice(4)}월 우리 아파트 ${q.me}만 원, ${q.sort === 'same' ? `${q.reg} 전용 ${q.size}㎡ 평균` : `${q.reg} 평균`} ${q.av}만 원</small></span>${MORE}</a>`; return true;
     });
     fill('nwN', async (E, name, url) => {
       const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), R = []; if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
