@@ -360,7 +360,7 @@ if __name__ == '__main__':
                 print(f.__name__, e)
         sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
-    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': [], 's': []}); D.setdefault('s', []); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] if len(a) == 1]; code = 0
+    D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': [], 's': []}); D.setdefault('s', []); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] + os.environ.get('ONLY', '').split() if len(a) == 1]; code = 0
     if not only or 'e' in only:
         try:   # 받은 날은 내용이 그대로여도 새로 적음(창에 '언제 확인한 자료인지' 보이므로)
             h, ok = hospitals(); code = code if ok else MISS

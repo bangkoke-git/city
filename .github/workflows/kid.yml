@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
+      only: { description: '이것만 받기: h 병원, k 유치원, c 어린이집, a 학원, s 생활 가게, e 병원 창(비우면 모두)', default: '' }
 permissions:
   contents: write
   actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
@@ -23,6 +24,7 @@ jobs:
         env:   # 인증키는 모두 GitHub 비밀값에만 있음
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
+          ONLY: ${{ inputs.only }}
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           KINDER_KEY: ${{ secrets.KINDER_KEY }}
           NEIS_KEY: ${{ secrets.NEIS_KEY }}
