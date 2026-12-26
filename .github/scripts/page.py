@@ -106,6 +106,11 @@ def middle(i):
     return [q + (f" ({M['new'][q]})" if q in M['new'] else '') for q in v['m']], ('가고 싶은 순서대로 적어 내면 추첨으로 정해져요. ' if len(v['m']) > 1 else '') + v.get('w', '')
 
 
+def far(km):
+    """지도의 far()와 같은 글: 1km가 안 되면 10m 단위, 넘으면 소수 한 자리(반올림은 JS의 toFixed처럼)"""
+    return f'약 {max(1, math.floor(km * 100 + 0.5)) * 10}m' if km < 0.995 else f'약 {km:.1f}km'.replace('.0', '')
+
+
 def facts(p, I, F, P):
     k = key(p['name'])
     i, f, q = I.get(k, {}), F.get(k, {}), P.get(k)
@@ -124,7 +129,7 @@ def facts(p, I, F, P):
         R.append(('입주 시작', f"{i['use'][:4]}년 {int(i['use'][4:6])}월쯤", '사용승인(살아도 된다는 허가)을 받은 달이에요'))
     for t, s in ((('가장 가까운 역' if len(i.get('st') or []) > 2 else '가까운 역'), i.get('st')), ('지금 탈 수 있는 역', i.get('st2'))):   # 지도 단지 창(sims/fee/block.html stn)과 같은 글
         if s:
-            R.append((t, f'{s[0]} 약 {s[1]:.1f}km', f"{f'7호선, {s[2]}년 개통 예정' if len(s) > 2 else '1호선'} · 지도에서 곧게 잰 거리라 실제 길은 더 멀어요"))
+            R.append((t, f'{s[0]} {far(s[1])}', f"{f'''{1 if s[0] == '회천중앙역' else 7}호선, {s[2]}년 개통 예정''' if len(s) > 2 else '1호선'} · 지도에서 곧게 잰 거리라 실제 길은 더 멀어요"))
     if i.get('pk') and i.get('n'):
         R.append(('주차', f"세대당 {i['pk'] / i['n']:.2f}대", ''))
     if f.get('area') and f.get('hh') and f['cm'] + f['iv'] + f['rs']:
