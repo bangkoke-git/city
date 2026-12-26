@@ -15,8 +15,8 @@ from steady import MISS
 
 OUT = 'okjeong/info.json'
 NAMES = dict(re.findall(r'(\w+):["\']([^"\']+)', re.search(r'window\.__stn\s*=\s*\{[^}]*\}', open('okjeong/index.html', encoding='utf-8').read())[0]))   # 짓고 있는 7호선 두 역의 이름은 지도에 적힌 한 줄(window.__stn)에서만 정함
-STATIONS = {'양주역': (127.0448, 37.7742, 0), '덕계역': (127.0565, 37.8186, 0), '덕정역': (127.0613, 37.8432, 0),   # 경도, 위도, 개통 예정 해(문을 연 역은 0)
-            NAMES['mid']: (127.091593, 37.822848, 2031), NAMES['go']: (127.08255, 37.80369, 2027)}   # 짓고 있는 7호선 두 역(2026-12-24 사용자). 해는 지도 거주 점수의 ST와 같게, 문을 열면 0으로
+STATIONS = {'양주역': (-4330, 5539, 0), '덕계역': (-3219, 625, 0), '덕정역': (-2743, -2131, 0), '회천중앙역': (-2686, -778, 2030),   # 지도 화면 x, z(m), 개통 예정 해(문을 연 역은 0)
+            NAMES['mid']: (-131, 189, 2031), NAMES['go']: (-957, 2300, 2027)}   # 짓고 있는 역(7호선 둘과 1호선 회천중앙역). 자리와 해는 지도 거주 점수(sims/live/block.html)의 ST와 똑같게 둘 것: 다르면 단지 창과 점수에 적힌 거리가 어긋남(2026-12-27). 문을 열면 해를 0으로
 SKIP = re.compile(r'^.{1,4}역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|^회천중앙역 공사장$')   # 아파트가 아닌 이름표. 역 = 네 글자까지 + '역'만(지웰엘리움양주덕계역처럼 '역'으로 끝나는 아파트가 있음)
 EDGE = {'힐스테이트 파티오포레 1단지', '힐스테이트 파티오포레 2단지', '힐스테이트 파티오포레 6단지', '라피아노 스위첸 양주옥정 1단지', '라피아노 스위첸 양주옥정 2단지', '범양마더빌 2단지'}   # 동이 통학구역 경계에서 20m 안(2026-12-23 동마다 재 봄)
 num = fee.num
@@ -30,16 +30,21 @@ def lonlat(x, z):
     return 127.093049132 + 1.13349948e-05 * x + 1.5142815e-07 * z, 37.824569705 + 1.07527562e-07 * x - 9.03342545e-06 * z
 
 
-def places():
+def spots():
+    """{지도 이름표: 지도 화면 (x, z) m}"""
     s = open('okjeong/index.html', encoding='utf-8').read()
     m = re.search(r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+', s)
-    return {a[0]: lonlat(a[2], a[3]) for a in json.JSONDecoder().raw_decode(s, m.start())[0] if not SKIP.search(a[0])}
+    return {a[0]: (a[2], a[3]) for a in json.JSONDecoder().raw_decode(s, m.start())[0] if not SKIP.search(a[0])}
 
 
-def nearest(lon, lat):
+def places():
+    return {n: lonlat(*p) for n, p in spots().items()}
+
+
+def nearest(x, z):
     """가장 가까운 역 st = [이름, km] 또는 아직 안 열렸으면 [이름, km, 개통 예정 해]와, 지금 탈 수 있는 가장 가까운 역 st2"""
-    d = sorted((math.hypot((lon - a) * 88.2, (lat - b) * 111.0), s, y) for s, (a, b, y) in STATIONS.items())
-    row = lambda q: [q[1], round(q[0], 1)] + ([q[2]] if q[2] else [])
+    d = sorted((math.hypot(x - a, z - b) / 1000, s, y) for s, (a, b, y) in STATIONS.items())
+    row = lambda q: [q[1], round(q[0], 4)] + ([q[2]] if q[2] else [])   # 0.1m까지(1m로 줄여 적으면 두 번 반올림돼 점수 칸과 10m 어긋나는 곳이 생김). 화면이 점수 칸과 같은 규칙(10m 단위)으로 줄여 적음
     return {'st': row(d[0]), **({'st2': row(next(q for q in d if not q[2]))} if d[0][2] else {})}
 
 
@@ -192,7 +197,7 @@ def main():
         want.update({k: [c] for k, c in new_code.items()})
         with open(os.path.join(fee.HERE, 'fee_map.json'), 'w', encoding='utf-8') as f:
             f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in want.items()) + '\n}\n')
-    pos = places()
+    at, pos = spots(), places()
     old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'st2', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
     PLAN, plans = {'pn', 'pm'}, {key(k): p for k, p in plan.items()}
@@ -230,7 +235,7 @@ def main():
         if n not in pos:
             continue
         lon, lat = pos[n]
-        v.update(nearest(lon, lat))
+        v.update(nearest(*at[n]))
         if zs is None:
             v.update({k: x for k, x in o.items() if k in SC})
             continue
