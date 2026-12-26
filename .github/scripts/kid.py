@@ -193,7 +193,7 @@ def keep(old, bld, L):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현�
 num = lambda v: int(float(v)) if re.fullmatch(r'\d+(\.0+)?', str(v or '').strip()) else None
 
 
-KMORE = ('schoolBus', 'afterSchoolPresent', 'teachersInfo', 'yearOfWork', 'schoolMeal', 'classArea')   # 유치원 창과 순위에 더 쓰는 공시(2026-12-25 사용자)
+KMORE = ('schoolBus', 'afterSchoolPresent', 'teachersInfo', 'yearOfWork', 'schoolMeal', 'classArea', 'safetyEdu', 'building', 'lessonDay', 'environmentHygiene')   # 유치원 창과 순위에 더 쓰는 공시(2026-12-25 사용자)
 
 
 def kmore(i, g):
@@ -221,6 +221,8 @@ def kinder(old, bld):
             for q in call(f'https://e-childschoolinfo.moe.go.kr/api/notice/{s}.do', 'KINDER_KEY', 'key', json.loads, tries=3, sidoCode='41', sggCode='41630', pageCnt='200', currentPage='1').get('kinderInfo') or []: X.setdefault(q.get('kindercode') or q.get('kindername'), {})[s] = q
     except No as e:
         print('유치원 더 자세한 자료는 앞의 것을 그대로', e); X = {}
+    if os.environ.get('GITHUB_REF_NAME', 'main') != 'main':   # 가지에서 돌리면 받은 원문을 찍어 봄(공개된 공시 자료, 인증키 없음)
+        for g in X.values(): print('원문', json.dumps({s: {k: v for k, v in g[s].items() if k not in ('officeedu', 'subofficeedu', 'estb_pt', 'establish')} for s in KMORE[6:] if s in g}, ensure_ascii=False, separators=(',', ':')))
     for r in out:
         i = A.get(re.sub(r'^공립|\s', '', r[0]))
         if i and r[2] is not None:
