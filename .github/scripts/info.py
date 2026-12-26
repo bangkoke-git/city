@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장), n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
@@ -16,7 +16,7 @@ from steady import MISS
 OUT = 'okjeong/info.json'
 NAMES = dict(re.findall(r'(\w+):["\']([^"\']+)', re.search(r'window\.__stn\s*=\s*\{[^}]*\}', open('okjeong/index.html', encoding='utf-8').read())[0]))   # 짓고 있는 7호선 두 역의 이름은 지도에 적힌 한 줄(window.__stn)에서만 정함
 STATIONS = {'양주역': (-4330, 5539, 0), '덕계역': (-3219, 625, 0), '덕정역': (-2743, -2131, 0), '회천중앙역': (-2686, -778, 2030),   # 지도 화면 x, z(m), 개통 예정 해(문을 연 역은 0)
-            NAMES['mid']: (-131, 189, 2031), NAMES['go']: (-957, 2300, 2027)}   # 짓고 있는 역(7호선 둘과 1호선 회천중앙역). 자리와 해는 지도 거주 점수(sims/live/block.html)의 ST와 똑같게 둘 것: 다르면 단지 창과 점수에 적힌 거리가 어긋남(2026-12-27). 문을 열면 해를 0으로
+            NAMES['mid']: (-131, 189, 2031), NAMES['go']: (-957, 2300, 2029)}   # 짓고 있는 역(7호선 둘과 1호선 회천중앙역). 자리와 해는 지도 거주 점수(sims/live/block.html)의 ST와 똑같게 둘 것: 다르면 단지 창과 점수에 적힌 거리가 어긋남(2026-12-27). 문을 열면 해를 0으로
 SKIP = re.compile(r'^.{1,4}역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|^회천중앙역 공사장$')   # 아파트가 아닌 이름표. 역 = 네 글자까지 + '역'만(지웰엘리움양주덕계역처럼 '역'으로 끝나는 아파트가 있음)
 EDGE = {'힐스테이트 파티오포레 1단지', '힐스테이트 파티오포레 2단지', '힐스테이트 파티오포레 6단지', '라피아노 스위첸 양주옥정 1단지', '라피아노 스위첸 양주옥정 2단지', '범양마더빌 2단지'}   # 동이 통학구역 경계에서 20m 안(2026-12-23 동마다 재 봄)
 num = fee.num
@@ -89,6 +89,28 @@ def kapt(code):
     if fac:
         v['fac'] = fac
     return v, ok
+
+
+def cover(code):
+    """건폐율(%): 단지 땅에서 건물이 덮은 넓이. 낮을수록 동 사이와 조경에 쓰는 땅이 넓음(거주 점수의 '조경 여유').
+    건축물대장 총괄표제부의 건축면적 ÷ 대지면적. 땅 번호가 여럿이면 더해서 나눔. 총괄표제부가 없는 한 동짜리 단지는 동마다 적힌 것(표제부)으로"""
+    b = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    m, d = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', b.get('kaptAddr') or ''), str(b.get('bjdCode') or '')
+    land = built = 0
+    for lot in fee.LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else []):
+        bun, _, ji = lot.partition('-')
+        q = dict(sigunguCd=d[:5], bjdongCd=d[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100, pageNo=1)
+        T = [(num(x.get('platArea')), num(x.get('archArea')), num(x.get('bcRat'))) for x in fee.items(fee.call('BldRgstHubService', 'getBrRecapTitleInfo', **q))]
+        T = [(p, a or p * r / 100) for p, a, r in T if p and (a or r)]
+        if T:
+            p, a = max(T)
+        else:
+            T = [(num(x.get('platArea')), num(x.get('archArea'))) for x in fee.items(fee.call('BldRgstHubService', 'getBrTitleInfo', **q))]
+            p, a = max((t[0] for t in T), default=0), sum(t[1] for t in T)
+        if p and a:
+            land, built = land + p, built + a
+    r = built / land * 100 if land else 0
+    return round(r, 1) if 3 <= r <= 80 else None   # 이 밖은 잘못 적은 것
 
 
 def zones(have):
@@ -216,6 +238,18 @@ def main():
     else:
         miss, lost = miss + 1, True
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
+    have = {code[key(n)] for n in want if 'bc' in old.get(key(n), {})}   # 건폐율은 안 바뀌므로 없는 단지만
+    if up:
+        with cf.ThreadPoolExecutor(3) as ex:
+            for c, j in {c: ex.submit(cover, c) for c in got if got[c] and c not in have}.items():
+                try:
+                    r = j.result()
+                    if r:
+                        got[c]['bc'] = r
+                    else:
+                        print(c, '건폐율 없음')
+                except fee.ApiError as e:   # 다음 차례에 다시
+                    print(c, '건폐율 못 받음', e)
     try:
         zs, date, zid = zones(None if any(key(n) not in old or (key(n) in code and 'sc' not in old[key(n)]) for n in pos) else cur.get('zid'))   # 새 단지, 또는 지난번에 통학구역을 못 받아 학교가 빈 아파트가 있으면 다시 받음
         date = date or cur['zone']
@@ -252,7 +286,7 @@ def main():
     head = {'zone': date, 'zid': zid, 'week': cur.get('week', '') if miss else week, 'mid': mid}   # 하나라도 못 받았으면 이번 주 다음 차례에 다시
     new = {**head, 'names': {n: v for n, v in new.items() if v}}
     print(json.dumps(new, ensure_ascii=False))
-    print('채워진 칸', {k: sum(k in v for v in got.values()) for k in ('n', 'pk', 'heat', 'tel', 'fac')}, '/', len(got), '단지')
+    print('채워진 칸', {k: sum(k in v for v in got.values()) for k in ('n', 'pk', 'heat', 'tel', 'fac', 'bc')}, '/', len(got), '단지')
     if new != cur:
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
