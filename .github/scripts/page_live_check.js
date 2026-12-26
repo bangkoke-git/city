@@ -49,6 +49,12 @@ const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/l
     if (G && (G.L.length !== of(Z, a[0]).length || G.L.some(q => !(q.st > 0) || q.good.length > 3))) no.push('동');
     if (no.length) bad.push([a[0], no]);
   }
+  /* 많이 본 순위와 오르내림(2026-12-27): 양주시와 지역마다 등수를 view.json에서 따로 매겨, 순위 창의 등수·▲▼와 소개 페이지 표시가 모두 같은지. 36시간 넘게 못 받았으면 오르내림이 없어야 함 */
+  { const V = J('view'), t = V.t || '', on = !!V.was && Date.now() - Date.parse(t.replace(/(....)(..)(..)(..)(..)/, '$1-$2-$3T$4:$5:00+09:00')) < 36 * 36e5, spot = k => APT.find(a => key(a[0]) === key(k)), area = M.rank.calc.region; let c = 0, tags = 0;
+    const no = (T, k, reg) => { const G = T.filter(q => spot(q[0]) && !/회암사지|후보지|커뮤니티센터/.test(q[0]) && (!reg || area(spot(q[0])) === reg)), me = G.find(q => key(q[0]) === key(k)); return me ? 1 + G.filter(q => q[1] < me[1]).length : null; };
+    for (const [reg] of M.rank.calc.REG) for (const r of await M.rank.rank('view', { reg, all: 1 })) { c++; const n = no(V.names, r.name, reg), p = on && no(V.was.names, r.name, reg), up = on ? p ? p - n : null : undefined, say = up === undefined ? '' : up === null ? '새로 진입' : up > 0 ? '▲' + up : up < 0 ? '▼' + -up : '–'; if (r.no !== n || r.up !== up || r.v.replace(/<.*?>/g, '') !== say) bad.push([r.name, '많이 본 순위', reg, r.no, n, r.up, up]); }
+    for (const a of APT) { const q = await M.rank.seen(a[0]), n = no(V.names, a[0], ''); tags += !!q; if (!!q !== !!(n && n <= 30) || q && (q.no !== n || on && q.up !== ((p => p ? p - n : null)(no(V.was.names, a[0], ''))))) bad.push([a[0], '소개 페이지의 많이 본 순위', q, n]); }
+    console.log('많이 본 순위', c, '줄, 소개 페이지 표시', tags, '곳', on ? '(하루 전과 견줌)' : '(견줄 순위 없음)'); if (!tags) bad.push('많이 본 순위가 비었음'); }
   /* '이런 분께'·인구 한 줄·가성비(fit): 글에 적힌 숫자를 원래 자료에서 따로 셈해 견줌 */
   const N = J('south'), KD = J('kid'), I = J('info').names, U = {}; let f = 0, h = 0, w = 0, none = [];
   for (const sc of [0, 1, 2, 3]) { let was = 0; for (const r of await M.rank.rank('worth', { sc })) { w++; const q = A[r.name], t = of(D.rank, r.name)[2].filter(t => t[3] >= 3).sort((x, y) => y[3] - x[3] || y[2] - x[2])[0], s = t[1] && t[1] < t[0] * 1.9 ? t[1] : t[0] * 1.31, u = Math.round(t[2] / s * 3.3058), lo = [70, 60, 50, 0][sc], hi = [100, 69, 59, 49][sc]; U[key(r.name)] = u; if (num(r.v.replace(/<.*?>|1평당/g, '')) !== u || u < was || q.s < lo || q.s > hi || !r.sub.includes(`거주 점수 ${q.s}점`)) bad.push([r.name, '가성비', r.v, u]); was = u; } }
