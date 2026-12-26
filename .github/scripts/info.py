@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장), n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장. K-apt에 없는 주차 대수·세대수·사용승인일도 건축물대장으로), n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
@@ -91,26 +91,40 @@ def kapt(code):
     return v, ok
 
 
-def cover(code):
-    """건폐율(%): 단지 땅에서 건물이 덮은 넓이. 낮을수록 동 사이와 조경에 쓰는 땅이 넓음(거주 점수의 '조경 여유').
-    건축물대장 총괄표제부의 건축면적 ÷ 대지면적. 땅 번호가 여럿이면 더해서 나눔. 총괄표제부가 없는 한 동짜리 단지는 동마다 적힌 것(표제부)으로"""
+BOOK = {'라피아노 스위첸 양주옥정 1단지': ['11400', '890-1'], '라피아노 스위첸 양주옥정 3단지': ['11400', '891-1'], '월드메르디앙 라피네트 더테라스': ['11400', '880-1', '880-2', '880-3', '880-4', '880-5'],
+        '센트럴휴티스': ['11600', '928-2'], '진산블루시엘': ['11600', '928-9']}   # K-apt에 없는 단지의 [법정동 번호, 땅 번호…]. K-apt에 올라오면 그쪽 값이 먼저
+
+
+def where(code):
+    """단지코드 → [법정동 번호, 땅 번호…]"""
     b = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
     m, d = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', b.get('kaptAddr') or ''), str(b.get('bjdCode') or '')
-    land = built = 0
-    for lot in fee.LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else []):
+    return [d[5:], *(fee.LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else []))]
+
+
+def book(dong, *lots):
+    """건축물대장: bc 건폐율(%, 단지 땅에서 건물이 덮은 넓이 = 건축면적 ÷ 대지면적. 거주 점수의 '조경 여유'), pk 주차 대수, n 세대수, use 사용승인일.
+    총괄표제부(단지 전체)로, 없으면(한 동짜리 단지) 동마다 적힌 표제부를 더해서. 땅 번호가 여럿이면 모두 더함"""
+    land = built = pk = n = 0
+    use = ''
+    for lot in lots:
         bun, _, ji = lot.partition('-')
-        q = dict(sigunguCd=d[:5], bjdongCd=d[5:], platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100, pageNo=1)
-        T = [(num(x.get('platArea')), num(x.get('archArea')), num(x.get('bcRat'))) for x in fee.items(fee.call('BldRgstHubService', 'getBrRecapTitleInfo', **q))]
-        T = [(p, a or p * r / 100) for p, a, r in T if p and (a or r)]
+        q = dict(sigunguCd=fee.SIGUNGU, bjdongCd=dong, platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100, pageNo=1)
+        T = fee.items(fee.call('BldRgstHubService', 'getBrRecapTitleInfo', **q))
         if T:
-            p, a = max(T)
+            x = max(T, key=lambda t: num(t.get('platArea')))
+            p, a, c, h = num(x.get('platArea')), num(x.get('archArea')), num(x.get('totPkngCnt')), num(x.get('hhldCnt'))
+            a = a or p * num(x.get('bcRat')) / 100
         else:
-            T = [(num(x.get('platArea')), num(x.get('archArea'))) for x in fee.items(fee.call('BldRgstHubService', 'getBrTitleInfo', **q))]
-            p, a = max((t[0] for t in T), default=0), sum(t[1] for t in T)
+            T = fee.items(fee.call('BldRgstHubService', 'getBrTitleInfo', **q))
+            p, a, h = max((num(t.get('platArea')) for t in T), default=0), sum(num(t.get('archArea')) for t in T), sum(num(t.get('hhldCnt')) for t in T)
+            c = sum(num(t.get(k)) for t in T for k in ('indrMechUtcnt', 'oudrMechUtcnt', 'indrAutoUtcnt', 'oudrAutoUtcnt'))
         if p and a:
             land, built = land + p, built + a
+        pk, n = pk + c, n + h
+        use = max([use, *(re.sub(r'\D', '', str(t.get('useAprDay') or '')) for t in T)])
     r = built / land * 100 if land else 0
-    return round(r, 1) if 3 <= r <= 80 else None   # 이 밖은 잘못 적은 것
+    return {**({'bc': round(r, 1)} if 3 <= r <= 80 else {}), **({'n': int(n)} if n else {}), **({'pk': int(pk)} if n and 0.3 <= pk / n <= 4 else {}), **({'use': use} if re.fullmatch(r'(19|20)\d{6}', use) else {})}
 
 
 def zones(have):
@@ -238,18 +252,16 @@ def main():
     else:
         miss, lost = miss + 1, True
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
-    have = {code[key(n)] for n in want if 'bc' in old.get(key(n), {})}   # 건폐율은 안 바뀌므로 없는 단지만
-    if up:
-        with cf.ThreadPoolExecutor(3) as ex:
-            for c, j in {c: ex.submit(cover, c) for c in got if got[c] and c not in have}.items():
-                try:
-                    r = j.result()
-                    if r:
-                        got[c]['bc'] = r
-                    else:
-                        print(c, '건폐율 없음')
-                except fee.ApiError as e:   # 다음 차례에 다시
-                    print(c, '건폐율 못 받음', e)
+    lots, have = {key(k): v for k, v in BOOK.items()}, {key(n) for n in want if 'bc' in old.get(key(n), {})}   # 건축물대장은 안 바뀌므로 건폐율이 없는 단지만
+    todo = {**{c: None for k, c in code.items() if got.get(c) and k not in have}, **{k: v for k, v in lots.items() if k not in code and 'bc' not in old.get(k, {})}} if up else {}
+    with cf.ThreadPoolExecutor(3) as ex:
+        for c, j in {c: ex.submit(lambda c, w: book(*(w or where(c))), c, w) for c, w in todo.items()}.items():
+            try:
+                r = j.result()
+                print('건축물대장', c, r)
+                got[c] = {**r, **got.get(c, {})}   # K-apt에 있는 값이 먼저
+            except fee.ApiError as e:   # 다음 차례에 다시
+                print('건축물대장', c, '못 받음', e)
     try:
         zs, date, zid = zones(None if any(key(n) not in old or (key(n) in code and 'sc' not in old[key(n)]) for n in pos) else cur.get('zid'))   # 새 단지, 또는 지난번에 통학구역을 못 받아 학교가 빈 아파트가 있으면 다시 받음
         date = date or cur['zone']
@@ -259,7 +271,7 @@ def main():
         miss, lost = miss + 1, True
     for n, v in new.items():
         o = old.get(key(n), {})
-        g = got.get(code.get(key(n)))
+        g = got.get(code.get(key(n), key(n)))
         v.update({**{k: x for k, x in o.items() if k not in PLACE and k not in PLAN}, **(g or {})})   # 이번에 빠진 칸은 지난 값
         p = plans.get(key(n), {})
         if p.get('n') and not v.get('n'):
@@ -291,7 +303,7 @@ def main():
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
         print('바뀜', len(new['names']), '곳')
-    return MISS if lost or len(got) < len(set(code.values())) / 2 else 0   # 몇 곳만 빠진 것은 흔한 일이라 이번 주 다음 차례에
+    return MISS if lost or sum(c in got for c in set(code.values())) < len(set(code.values())) / 2 else 0   # 몇 곳만 빠진 것은 흔한 일이라 이번 주 다음 차례에
 
 
 if __name__ == '__main__':
