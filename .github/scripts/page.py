@@ -12,7 +12,7 @@ import datetime as dt, glob, hashlib, html, json, math, os, re, sys
 BASE = 'https://bangkoke-git.github.io/city/'
 SITE = '옥정·회천신도시·양주역세권 3D 지도'   # 지도의 제목과 같게(sims/og_patch.py)
 OUT, NOW = 'apt', dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
-SKIP = re.compile(r'역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|회암사지|후보지|^회천중앙역 공사장$')   # 아파트가 아닌 이름표(info.py의 SKIP + 회암사지·후보지)
+SKIP = re.compile(r'^.{1,4}역$|정류장|시청|지원센터|테크노밸리|산업단지|공원|마트|회암사지|후보지|^회천중앙역 공사장$')   # 아파트가 아닌 이름표(info.py의 SKIP + 회암사지·후보지)
 PRE = {'옥정중앙역 디에트르'}   # 동 번호는 있지만 아직 짓는 중인 곳. 사용승인일이 들어오면 저절로 풀림
 key = lambda t: re.sub(r'\s+', '', t)
 esc = lambda t: html.escape(str(t), quote=True)
