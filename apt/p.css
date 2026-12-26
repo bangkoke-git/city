@@ -55,6 +55,7 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .lvR{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;margin-top:8px;border-radius:12px;padding:6px 8px 6px 14px;background:#fff3c4;color:#4d3800;font-size:15px;line-height:1.35;text-decoration:none}
 .lvL{border:1.5px solid #1d4f91;background:#eaf1fb;color:#1d1d1f;font-weight:700}
 .lvL{padding:0}
+.lvU{display:block;padding:7px 4px 5px;color:#1d4f91;font-size:13px;font-weight:700;line-height:1.35;text-decoration:none}
 .lvL a{display:flex;align-items:center;min-height:47px;color:inherit;text-decoration:none}
 .lvL .lvG{flex:1;min-width:0;padding-left:14px;white-space:nowrap}
 .lvL a+a{padding:0 8px}
