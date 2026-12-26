@@ -6,6 +6,7 @@
 - 공개된 가장 최근 달을 찾아 새 달이면 받음(1·11·21일에는 고친 숫자가 있을 수 있어 모두 다시 받음).
 - pre = [바로 앞 달, 그 달 전체 금액(원, 공개 안 됐으면 0)]: 단지마다 공개되는 때가 달라서, 순위 메뉴가 모두 같은 달로 견주려고 둠. 달이 바뀌면 지난 값이 옮겨 오고, 없으면 한 번 받음
 - mon = {달: 그 달 단지 전체 금액(원, 공개 안 됐으면 0)}: 가장 최근 달부터 13달. 관리비 칸의 '1년 전 같은 달'과 '1년 평균'에 씀(2026-12-25). 새 단지는 past()가 지난 달을 저절로 채움
+- cms = {달: 그 달 공용관리비(원)}: 최근 세 달. 거주 점수가 모든 단지의 공용관리비를 같은 달로 견주는 데 씀(2026-12-26). 앞 달이 비어 있으면 한 번 받음
 - no = 공개 기한이 지났는데 K-apt에 아직 없는 달(확인한 것만). 새 달이 올라오면 저절로 사라짐
 - 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
@@ -209,6 +210,12 @@ def tidy(v):
     v['mon'] = {k: m[k] for k in sorted(m) if k >= back(v['ym'], KEEP - 1)}
 
 
+def common(v):
+    """공용관리비를 달마다 적어 둠(최근 세 달). 새 달이 올라오면 지난 값이 그대로 남음"""
+    m = {**v.get('cms', {}), v['ym']: v['cm']}
+    v['cms'] = {k: m[k] for k in sorted(m) if k >= back(v['ym'], 2)}
+
+
 def past(got, end):
     """비어 있는 지난 달 채우기. 1년 전 같은 달부터 받고, 시간이 다 되면 나머지는 다음 차례에"""
     todo = [(c, back(v['ym'], k)) for k in (12, *range(1, 12)) for c, v in got.items() if back(v['ym'], k) not in v['mon']]
@@ -380,6 +387,15 @@ def main():
                 v['pre'] = [before(v['ym']), total(code, before(v['ym']))]
             except ApiError as e:
                 why += ' / 앞 달 못 받음 ' + str(e)
+        if v:
+            common(v)
+            p = v.get('pre') or ['', 0]
+            if p[1] and p[0] not in v['cms'] and time.time() < end and len(down) < 6:
+                try:
+                    v['cms'][p[0]] = group(COMMON, code, p[0])
+                except ApiError as e:
+                    why += ' / 앞 달 공용관리비 못 받음 ' + str(e)
+                common(v)
         return code, why
     codes = sorted({w[0] for w in want.values()}, key=lambda c: (not odd(got.get(c) or {}), (got.get(c) or {}).get('ym', '')))   # 평형이 빈 단지 먼저, 그다음 오래된 것부터
     with cf.ThreadPoolExecutor(2) as ex:

@@ -8,6 +8,16 @@ const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/l
     if (q.s == null) continue; n++; const o = await M.one(name); r += o.rank.length;
     if (q.I.reduce((a, i) => a + (i.p == null ? 0 : ten(i.p)), 0) !== ten(q.all) || !ok(q.all, q.w, q.s) || o.live.s !== q.s || o.rank.some(x => !x.soft && !/ ([1-9]|10)위$/.test(x.t)) || o.rank.some(x => x.soft) && o.rank.length > 1) bad.push([name, q.all, q.w, q.s, o]);
   }
+  /* 속 점수(2026-12-26): 펼친 줄의 합 = 묶음 점수, 그 아래 줄의 합 = 속 점수, 배점을 넘지 않음. 새 항목 셋은 원래 자료에서 따로 셈 */
+  { const F = JSON.parse(fs.readFileSync('okjeong/fee.json', 'utf8')), I = JSON.parse(fs.readFileSync('okjeong/info.json', 'utf8')).names, N = JSON.parse(fs.readFileSync('okjeong/south.json', 'utf8')), key = t => t.replace(/\s+/g, ''), of = (T, k) => { const e = Object.entries(T).find(e => key(e[0]) === key(k)); return e && e[1]; }, add = L => L.reduce((x, v) => x + ten(v), 0); let subs = 0;
+    for (const [name, q] of Object.entries(A)) { const no = [], w = q.I.reduce((x, i) => x + i.w, 0); if (q.town ? q.I.some(i => i.k === 'size') || w >= 100 : w !== 100) no.push('배점 합 ' + w);
+      for (const i of q.I) { if (i.p != null && (i.p < 0 || i.p > i.w)) no.push(i.name + ' 배점 넘음'); if (!i.sub) continue; subs++; if (add(i.sub.map(s => s.p)) !== ten(i.p)) no.push(i.name + ' 속 점수 합'); if (i.sub.every(s => s.w) && Math.abs(i.sub.reduce((x, s) => x + s.w, 0) - i.w) > 1e-6) no.push(i.name + ' 속 배점 합');
+        for (const s of i.sub) { if (s.w && s.p > s.w + 1e-9) no.push(s.n + ' 배점 넘음'); if (s.L && s.L.length && add(s.L.map(z => z[1])) !== ten(s.p)) no.push(s.n + ' 아래 합'); } }
+      const v = of(I, name) || {}, n = of(N, name), f = of(F, name), get = k => q.I.find(i => i.k === k), e = get('ev'), s = get('south'), g = get('fee');
+      if ((e.p != null) !== !!(v.ev && v.n) || e.p != null && !e.t[0].includes(((v.ev[0] + v.ev[1]) / v.n * 100).toFixed(1) + '대')) no.push('충전기'); if ((s.p != null) !== !!n || n && ten(s.p) !== Math.round(s.w * 10 * n[0] / n[1])) no.push('정남향');
+      if (g.p != null) { const a = (f.ty || []).reduce((x, t) => x + t[0] * t[2], 0) || f.area, u = +/1평당 ([\d,]+)원/.exec(g.t[0])[1].replace(/,/g, ''), m = +/\((\d+)월/.exec(g.t[0])[1], c = Object.entries(f.cms || { [f.ym]: f.cm }).find(e => +e[0].slice(4) === m); if (!c || Math.round(c[1] / a * 3.3058) !== u) no.push('관리비'); }
+      if (no.length) bad.push([name, no]); }
+    console.log('속 점수를 펼치는 줄', subs, '개'); if (!subs) bad.push('속 점수가 없음'); }
   for (const [name, L] of Object.entries(K)) for (const q of L) if (q.s != null && (q.I.reduce((a, i) => a + (i[2] == null ? 0 : ten(i[1] * i[2])), 0) !== ten(q.all) || !ok(q.all, q.w, q.s))) bad.push([name, '아이', q.all, q.s]);
   /* 이번 달·1년 비교·동네(near): 화면에 나올 숫자를 원래 자료에서 따로 셈해 견줌 */
   const J = f => JSON.parse(fs.readFileSync('okjeong/' + f + '.json', 'utf8')), key = t => t.replace(/\s+/g, ''), of = (T, k) => { const e = Object.entries(T || {}).find(e => key(e[0]) === key(k)); return e && e[1]; }, F = J('fee'), P = J('pop'), D = J('deal'), Z = J('near'), num = s => +s.replace(/[^\d.]/g, ''); let m = 0, g = 0, y1 = 0;
