@@ -59,6 +59,7 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .lvL a{display:flex;align-items:center;min-height:47px;color:inherit;text-decoration:none}
 .lvL .lvG{flex:1;min-width:0;padding-left:14px;white-space:nowrap}
 .lvL a+a{padding:0 8px}
+.lvZ{margin:8px 4px 0;font-size:14px;line-height:1.5;color:#444;word-break:keep-all}
 .lvG .lvN::after,.lvG .lvO::after{content:" ›"}
 .lvO{margin-left:8px;color:#1d4f91;font-size:14px;font-style:normal}
 .lvL .lvE{margin-right:5px}

@@ -206,6 +206,15 @@ def kmore(i, g):
             (g.get('schoolMeal') or {}).get('mlsr_oprn_way_tp_cd') or '', v('classArea', 'crcnt') or None, v('classArea', 'clsrarea') or None, sum(C) or None, C[4], Y if sum(Y) else None]
 
 
+def ksafe(g):
+    """kinder.json의 열두째 칸(2026-12-26 사용자 "유치원에 더 추가할 정보") = 안전과 건물: [실내 CCTV, 실외 CCTV, 지은 해, 지상 층, 지하 층, [날짜 여덟: 대피 훈련, 소방 점검, 가스, 전기, 놀이터, 소독, 공기질, 미세먼지], [수업일수: 만 3세, 4세, 5세, 섞인 반, 특수반, 방과후]].
+    안 했거나 안 적힌 것은 '' 또는 None(화면에서 그 줄을 뺌. '점검 안 함'처럼 보이지 않게)"""
+    S, B, L, E = (g.get(k) or {} for k in KMORE[6:]); d = lambda q, k, yn=None: str(q.get(k) or '') if re.fullmatch(r'20\d\d[01]\d[0-3]\d', str(q.get(k) or '')) and (not yn or q.get(yn) == 'Y') else ''
+    y = re.match(r'(19|20)\d\d', str(B.get('archyy') or '')); f = re.match(r'지상\s*(\d+)층\s*/\s*지하\s*(\d+)층', str(B.get('floorcnt') or '')); cc = S.get('cctv_ist_yn') == 'Y'
+    return [num(S.get('cctv_ist_in')) if cc else None, num(S.get('cctv_ist_out')) if cc else None, int(y[0]) if y else None, int(f[1]) if f else None, int(f[2]) if f else None,
+            [d(S, k + '_dt', k + '_yn') for k in ('fire_avd', 'fire_safe', 'gas_ck', 'elect_ck', 'plyg_ck')] + [d(E, k + '_dt') for k in ('fxtm_dsnf_chk', 'arql_chk', 'mdst_chk')], [num(L.get(k)) or 0 for k in ('ag3_lsn_dcnt', 'ag4_lsn_dcnt', 'ag5_lsn_dcnt', 'mix_age_lsn_dcnt', 'spcl_lsn_dcnt', 'afsc_pros_lsn_dcnt')]]
+
+
 def kinder(old, bld):
     J = call('https://e-childschoolinfo.moe.go.kr/api/notice/basicInfo2.do', 'KINDER_KEY', 'key', json.loads, sidoCode='41', sggCode='41630', pageCnt='200', currentPage='1')
     L = J.get('kinderInfo') or []
@@ -215,19 +224,17 @@ def kinder(old, bld):
     out = keep(old, bld, [(re.sub(r'\s', '', i['kindername']).replace('초등학교병설', '초 병설'), i.get('telno') or '', i.get('lttdcdnt'), i.get('lngtcdnt'), T(i), num(i.get('prmstfcnt')), sum(num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt'))) for i in L])
     # 유치원 창(지도의 노란 이름표, sims/fac/block.html): kid.json은 커서 처음에 안 받으므로 작은 파일을 따로
     A = {re.sub(r'^공립|\s', '', re.sub(r'\s', '', i['kindername']).replace('초등학교병설', '초 병설')): i for i in L}; T2 = lambda s: re.sub(r'\s+', ' ', s or '').strip(); K = []; X = {}
-    was = {k[0]: k[10] for k in json.load(open(KOUT, encoding='utf-8'))['k'] if len(k) > 10} if os.path.exists(KOUT) else {}
-    try:
-        for s in KMORE:
+    was = {k[0]: k for k in json.load(open(KOUT, encoding='utf-8'))['k']} if os.path.exists(KOUT) else {}; bad = set(); prev = lambda n, j: (was.get(n) or [])[j] if len(was.get(n) or []) > j else None
+    for j, s in enumerate(KMORE):
+        try:
             for q in call(f'https://e-childschoolinfo.moe.go.kr/api/notice/{s}.do', 'KINDER_KEY', 'key', json.loads, tries=3, sidoCode='41', sggCode='41630', pageCnt='200', currentPage='1').get('kinderInfo') or []: X.setdefault(q.get('kindercode') or q.get('kindername'), {})[s] = q
-    except No as e:
-        print('유치원 더 자세한 자료는 앞의 것을 그대로', e); X = {}
-    if os.environ.get('GITHUB_REF_NAME', 'main') != 'main':   # 가지에서 돌리면 받은 원문을 찍어 봄(공개된 공시 자료, 인증키 없음)
-        for g in X.values(): print('원문', json.dumps({s: {k: v for k, v in g[s].items() if k not in ('officeedu', 'subofficeedu', 'estb_pt', 'establish')} for s in KMORE[6:] if s in g}, ensure_ascii=False, separators=(',', ':')))
+        except No as e:   # 못 받은 묶음(10 = 아이·선생님, 11 = 안전·건물)만 앞의 것을 그대로 둠
+            print('유치원 더 자세한 자료는 앞의 것을 그대로', s, e); bad.add(10 if j < 6 else 11)
     for r in out:
         i = A.get(re.sub(r'^공립|\s', '', r[0]))
         if i and r[2] is not None:
-            tm = [f'{int(a):02d}{b or "00"}' for a, b in re.findall(r'(\d{1,2})시\s*(?:(\d{2})분)?', i.get('opertime') or '')]
-            K.append([r[0], r[5], r[1], T2(i.get('addr')), r[6], [num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt')], '-'.join(tm) if len(tm) == 2 else '', round(r[2]), round(r[3]), round(r[4][5]) if r[4] else 0, kmore(i, X.get(i.get('kindercode')) or X.get(i.get('kindername')) or {}) if X else was.get(r[0])])
+            tm = [f'{int(a):02d}{b or "00"}' for a, b in re.findall(r'(\d{1,2})시\s*(?:(\d{2})분)?', i.get('opertime') or '')]; g = X.get(i.get('kindercode')) or X.get(i.get('kindername')) or {}
+            K.append([r[0], r[5], r[1], T2(i.get('addr')), r[6], [num(i.get(k)) or 0 for k in ('ppcnt3', 'ppcnt4', 'ppcnt5', 'mixppcnt', 'shppcnt')], '-'.join(tm) if len(tm) == 2 else '', round(r[2]), round(r[3]), round(r[4][5]) if r[4] else 0, prev(r[0], 10) if 10 in bad else kmore(i, g), prev(r[0], 11) if 11 in bad else ksafe(g)])
     if len(K) >= 20:
         json.dump({'at': max((str(i.get('pbnttmng') or '') for i in L), default=''), 'k': K}, open(KOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'유치원 창 {len(K)}곳')
     return out, max((str(i.get('pbnttmng') or '') for i in L), default='')
