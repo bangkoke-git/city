@@ -14,12 +14,12 @@
     ((window, document, fetch, addEventListener, dispatchEvent, requestAnimationFrame, matchMedia, localStorage, location) => {
 /*@CODE*/
     })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE);
-    /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), kid 나이대별 점수} */
+    /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), fut 미래가치 점수(2031년 예상, 짓는 중인 곳도, 없으면 null), kid 나이대별 점수} */
     const one = async name => {
-      const [R, A, K] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all()]), q = A[name], p = q && q.s != null && window.__live.place(A, name);
-      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, why: window.__live.why(A, q), n: q.I.filter(i => i.p != null).length, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+      const [R, A, K, B] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all(), window.__live.next()]), F = B[name], G = F && F.s != null && window.__live.place(B, name), q = A[name], p = q && q.s != null && window.__live.place(A, name);
+      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, why: window.__live.why(A, q), n: q.I.filter(i => i.p != null).length, place: p ? `${p.t.replace(' 단지', '')} ${p.no}위` : '' } : null, fut: F && F.s != null ? { s: F.s, why: window.__live.whyF(A, name, F), year: window.__live.FY, place: G ? `${G.t.replace(' 단지', '')} ${G.no}위` : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
-    return { one, all: () => window.__live.all(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rank: window.__rank };
+    return { one, all: () => window.__live.all(), next: () => window.__live.next(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rank: window.__rank };
   };
   if (typeof document === 'undefined') module.exports = { make, APT };   // 검사용(page_live_check.js)
   else {
@@ -32,9 +32,12 @@
     });
     /* 첫 화면(2026-12-25 사용자: 스크롤 없이 바로 보이게): 거주 점수와 '이런 분께 잘 맞아요'. 글은 지도의 fit/block.html 그대로, 좁은 화면에서 긴 까닭은 말줄임(누르면 지도에서 전부) */
     fill('tp', async (E, name, url) => {
-      const [q, L] = await Promise.all([M.one(name), M.fit.best(name).catch(() => [])]); if (!q.live && !L.length) return false;
-      E.innerHTML = (q.live ? `<div class="lvR lvL"><a class="lvG" href="${url('rank')}" data-c="거주 점수 순위 보기"><span class="lvE">🏡 </span>거주 점수 <b>${q.live.s}점</b>${q.live.place ? `<i class="lvN">${q.live.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url('live')}" aria-label="거주 점수 상세보기" data-c="거주 점수 상세보기">${MORE}</a></div><p class="lvZ">${q.live.why}</p><a class="lvU" href="${url('live')}" data-c="거주 점수 상세보기">👆 누르면 ${q.live.n}가지 항목 점수와 분석이 나와요</a>` : '')
-        + (L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : ''); return true;
+      const [q, L] = await Promise.all([M.one(name), M.fit.best(name).catch(() => [])]); if (!q.live && !q.fut) return false;   // 짓는 중인 곳은 미래가치 점수만(2026-12-26 사용자: 모든 아파트에)
+      const row = (c, e, t, r, tab, go) => `<div class="lvR lvL${c}"><a class="lvG" href="${url(go)}" data-c="${t} 순위 보기"><span class="lvE">${e} </span>${t} <b>${r.s}점</b>${r.place ? `<i class="lvN">${r.place}</i>` : '<i class="lvO">순위</i>'}</a><a href="${url(tab)}" aria-label="${t} 상세보기" data-c="${t} 상세보기">${MORE}</a></div>`;
+      E.innerHTML = (q.live ? `${row('', '🏡', '거주 점수', q.live, 'live', 'rank')}<p class="lvZ">${q.live.why}</p>` : '')
+        + (q.fut ? `${row(' lvF', '🚀', '미래가치 점수', q.fut, 'fut', 'frank')}<p class="lvZ">${q.fut.year}년 예상 · ${q.fut.why}${q.live ? '' : '. 집값이 아니라 살기 좋은 정도를 예상한 점수예요'}</p>` : '')
+        + (q.live ? `<a class="lvU" href="${url('live')}" data-c="거주 점수 상세보기">👆 누르면 ${q.live.n}가지 항목 점수와 분석이 나와요</a>` : '')
+        + (q.live && L.length ? `<a class="ftG" href="${url('info')}" data-c="이런 분께 상세보기"><b>👍 이런 분께 잘 맞아요</b>${L.map(r => `<span>${r.who}<small>${r.say}</small></span>`).join('')}${L.more ? `<em>장점 ${L.more}가지 더 보기 ›</em>` : ''}</a>` : ''); return true;
     });
     /* 사는 사람 한 줄(2026-12-25 사용자) */
     fill('ftM', async (E, name, url) => {

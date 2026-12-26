@@ -2,10 +2,10 @@
 // 지도 코드가 바뀌어 떼어 온 코드가 안 돌거나, 항목의 합이 총점과 다르면 멈춤(틀린 숫자를 올리지 않게)
 const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/live.js'));
 (async () => {
-  const M = make(async f => ({ ok: true, json: async () => JSON.parse(fs.readFileSync('okjeong/' + f, 'utf8')) })), A = await M.all(), K = await M.kids(), bad = []; let n = 0, r = 0;
+  const M = make(async f => ({ ok: true, json: async () => JSON.parse(fs.readFileSync('okjeong/' + f, 'utf8')) })), A = await M.all(), K = await M.kids(), bad = [], O = {}; let n = 0, r = 0;
   const ten = v => Math.round(v * 10), ok = (all, w, s) => s === Math.round(+(all / w * 100).toFixed(6));
   for (const [name, q] of Object.entries(A)) {
-    if (q.s == null) continue; n++; const o = await M.one(name); r += o.rank.length;
+    if (q.s == null) continue; n++; const o = O[name] = await M.one(name); r += o.rank.length;
     if (q.I.reduce((a, i) => a + (i.p == null ? 0 : ten(i.p)), 0) !== ten(q.all) || !ok(q.all, q.w, q.s) || o.live.s !== q.s || o.rank.some(x => !x.soft && !/ ([1-9]|10)위$/.test(x.t)) || o.rank.some(x => x.soft) && o.rank.length > 1) bad.push([name, q.all, q.w, q.s, o]);
   }
   /* 속 점수(2026-12-26): 펼친 줄의 합 = 묶음 점수, 그 아래 줄의 합 = 속 점수, 배점을 넘지 않음. 새 항목 셋은 원래 자료에서 따로 셈 */
@@ -18,6 +18,11 @@ const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/l
       if (g.p != null) { const a = (f.ty || []).reduce((x, t) => x + t[0] * t[2], 0) || f.area, u = +/1평당 ([\d,]+)원/.exec(g.t[0])[1].replace(/,/g, ''), m = +/\((\d+)월/.exec(g.t[0])[1], c = Object.entries(f.cms || { [f.ym]: f.cm }).find(e => +e[0].slice(4) === m); if (!c || Math.round(c[1] / a * 3.3058) !== u) no.push('관리비'); }
       if (no.length) bad.push([name, no]); }
     console.log('속 점수를 펼치는 줄', subs, '개'); if (!subs) bad.push('속 점수가 없음'); }
+  /* 미래가치 점수(2026-12-26): 항목의 합 = 총점, 속 점수의 합, 오른 까닭의 합 = 두 점수의 차이, 등수. 거주 점수가 있는 곳은 모두 있어야 함 */
+  { const F = await M.next(), N = Object.entries(F), r1 = v => Math.round(v * 10) / 10; let up = 0; for (const [name, q] of N) { const no = [], a = A[name], o = O[name] || await M.one(name);
+      if (q.I.reduce((x, i) => x + (i.p == null ? 0 : ten(i.p)), 0) !== ten(q.all) || !ok(q.all, q.w, q.s) || q.s > 100) no.push('총점'); for (const i of q.I) { if (i.p != null && (i.p < 0 || i.p > i.w + 1e-9)) no.push(i.name + ' 배점 넘음'); if (i.sub && !i.avg && i.sub.reduce((x, s) => x + ten(s.p), 0) !== ten(i.p)) no.push(i.name + ' 속 점수'); }
+      if (a && a.s != null) { up += q.s > a.s; if (q.up.reduce((x, u) => x + ten(u[2]), 0) !== ten(r1(q.v) - r1(a.v))) no.push('오른 까닭의 합'); } if (!o.fut || o.fut.s !== q.s || /undefined|NaN|null/.test(JSON.stringify(o.fut)) || !/^$| \d+위$/.test(o.fut.place)) no.push('소개 페이지 글'); if (no.length) bad.push([name, '미래가치', no]); }
+    for (const [name, a] of Object.entries(A)) if (a.s != null && !F[name]) bad.push([name, '미래가치 점수가 없음']); console.log('미래가치 점수', N.length, '곳, 거주 점수보다 오르는 곳', up); if (N.length < 100) bad.push('미래가치 점수가 너무 적음'); }
   for (const [name, L] of Object.entries(K)) for (const q of L) if (q.s != null && (q.I.reduce((a, i) => a + (i[2] == null ? 0 : ten(i[1] * i[2])), 0) !== ten(q.all) || !ok(q.all, q.w, q.s))) bad.push([name, '아이', q.all, q.s]);
   /* 이번 달·1년 비교·동네(near): 화면에 나올 숫자를 원래 자료에서 따로 셈해 견줌 */
   const J = f => JSON.parse(fs.readFileSync('okjeong/' + f + '.json', 'utf8')), key = t => t.replace(/\s+/g, ''), of = (T, k) => { const e = Object.entries(T || {}).find(e => key(e[0]) === key(k)); return e && e[1]; }, F = J('fee'), P = J('pop'), D = J('deal'), Z = J('near'), num = s => +s.replace(/[^\d.]/g, ''); let m = 0, g = 0, y1 = 0;
