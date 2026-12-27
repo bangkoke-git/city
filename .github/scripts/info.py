@@ -55,6 +55,7 @@ def company(t):
 
 def kapt(code):
     b = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+    WHERE[code] = where(code, b)
     try:
         d = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusDtlInfoV6', kaptCode=code))
     except fee.ApiError as e:   # 자세한 정보만 없는 단지가 있음
@@ -94,10 +95,11 @@ def kapt(code):
 BOOK = {'라피아노 스위첸 양주옥정 1단지': ['11400', '890-1'], '라피아노 스위첸 양주옥정 3단지': ['11400', '891-1'], '월드메르디앙 라피네트 더테라스': ['11400', '880-1', '880-2', '880-3', '880-4', '880-5'],
         '센트럴휴티스': ['11600', '928-2'], '진산블루시엘': ['11600', '928-9']}   # K-apt에 없는 단지의 [법정동 번호, 땅 번호…]. K-apt에 올라오면 그쪽 값이 먼저
 
+WHERE = {}   # 단지코드 → where(). kapt()가 채움(같은 자료를 두 번 묻지 않게)
 
-def where(code):
-    """단지코드 → [법정동 번호, 땅 번호…]"""
-    b = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
+
+def where(code, b):
+    """단지코드, K-apt 기본 정보 → [법정동 번호, 땅 번호…]"""
     m, d = re.search(r'[동리]\s+(\d+(?:-\d+)?)(?:\s|$)', b.get('kaptAddr') or ''), str(b.get('bjdCode') or '')
     return [d[5:], *(fee.LOTS.get(code) or ([m.group(1)] if m and m.group(1) != '0' else []))]
 
@@ -111,14 +113,15 @@ def book(dong, *lots):
         bun, _, ji = lot.partition('-')
         q = dict(sigunguCd=fee.SIGUNGU, bjdongCd=dong, platGbCd='0', bun=bun.zfill(4), ji=(ji or '0').zfill(4), numOfRows=100, pageNo=1)
         T = fee.items(fee.call('BldRgstHubService', 'getBrRecapTitleInfo', **q))
-        if T:
-            x = max(T, key=lambda t: num(t.get('platArea')))
-            p, a, c, h = num(x.get('platArea')), num(x.get('archArea')), num(x.get('totPkngCnt')), num(x.get('hhldCnt'))
-            a = a or p * num(x.get('bcRat')) / 100
-        else:
-            T = fee.items(fee.call('BldRgstHubService', 'getBrTitleInfo', **q))
-            p, a, h = max((num(t.get('platArea')) for t in T), default=0), sum(num(t.get('archArea')) for t in T), sum(num(t.get('hhldCnt')) for t in T)
-            c = sum(num(t.get(k)) for t in T for k in ('indrMechUtcnt', 'oudrMechUtcnt', 'indrAutoUtcnt', 'oudrAutoUtcnt'))
+        x = max(T, key=lambda t: num(t.get('platArea')), default={})
+        p, a, c, h = num(x.get('platArea')), num(x.get('archArea')), num(x.get('totPkngCnt')), num(x.get('hhldCnt'))
+        a = a or p * num(x.get('bcRat')) / 100
+        if not (p and a):   # 총괄표제부가 없거나 넓이 칸이 빈 단지
+            S = fee.items(fee.call('BldRgstHubService', 'getBrTitleInfo', **q))
+            T = T + S
+            p, a, h = p or max((num(t.get('platArea')) for t in S), default=0), sum(num(t.get('archArea')) for t in S), h or sum(num(t.get('hhldCnt')) for t in S)
+            c = c or sum(num(t.get(k)) for t in S for k in ('indrMechUtcnt', 'oudrMechUtcnt', 'indrAutoUtcnt', 'oudrAutoUtcnt'))
+            p = p or (a / num(S[0].get('bcRat')) * 100 if len(S) == 1 and num(S[0].get('bcRat')) else 0)   # 한 동짜리인데 땅 넓이가 비면 적힌 건폐율로
         if p and a:
             land, built = land + p, built + a
         pk, n = pk + c, n + h
@@ -255,7 +258,7 @@ def main():
     lots, have = {key(k): v for k, v in BOOK.items()}, {key(n) for n in want if 'bc' in old.get(key(n), {})}   # 건축물대장은 안 바뀌므로 건폐율이 없는 단지만
     todo = {**{c: None for k, c in code.items() if got.get(c) and k not in have}, **{k: v for k, v in lots.items() if k not in code and 'bc' not in old.get(k, {})}} if up else {}
     with cf.ThreadPoolExecutor(3) as ex:
-        for c, j in {c: ex.submit(lambda c, w: book(*(w or where(c))), c, w) for c, w in todo.items()}.items():
+        for c, j in {c: ex.submit(book, *(w or WHERE[c])) for c, w in todo.items()}.items():
             try:
                 r = j.result()
                 print('건축물대장', c, r)
