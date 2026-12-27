@@ -54,6 +54,15 @@ ul{list-style:none;margin:0;padding:0}
 .near a{display:block;color:#1d1d1f;font-weight:700;font-size:15px;line-height:1.4;text-decoration:none}
 .near a:hover{text-decoration:underline}
 .near img{display:block;width:100%;height:auto;margin-bottom:6px;border-radius:8px;background:#cfd8e3}
+/* 걸어갈 수 있는 학원: 과목마다 막대 */
+.ac a{display:grid;grid-template-columns:96px minmax(0,1fr) 46px;align-items:center;gap:0 10px;min-height:46px;border-top:1px solid #e9ecf0;color:#1d1d1f;font-size:15px;font-weight:700;letter-spacing:-.02em;text-decoration:none}
+.ac li:first-child a{border-top:0}
+.ac i{display:block;height:12px;border-radius:6px;background:#edf1f6;overflow:hidden}
+.ac u{display:block;height:100%;border-radius:6px;background:#1d4f91}
+.ac .z u{background:#9aa5b1}
+.ac b{text-align:right;white-space:nowrap}
+.ac b::after{content:" ›";color:#1d4f91}
+.ac a:hover span{text-decoration:underline}
 footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 @media(max-width:420px){table{font-size:14px}th,td{padding-right:4px}section{padding:14px 12px}h1{font-size:23px}td i{margin-left:0}}
 /* 등수와 점수(live.js가 채움). 다 채울 때까지 자리를 비워 두어 아래 글이 밀리지 않게 */

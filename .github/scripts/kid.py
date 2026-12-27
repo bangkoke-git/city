@@ -10,6 +10,7 @@ x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가�
 import collections, datetime, hashlib, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
+import aca
 from steady import MISS
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
 PED = re.compile('소아|아동|어린이|키즈'); TODAY = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime('%Y%m%d')
@@ -323,11 +324,15 @@ def addr():   # 상가 자료는 한 번만 받아 병원과 학원이 함께 �
     return SHOPS
 
 
+ACA = {}
+
+
 def academy(old, bld):
     A = addr()
     if not A:
         raise No('상가 자리를 못 받음')
-    return acad(neis(), A, bld), TODAY
+    L = neis(); K = acad(L, A, bld); ACA['d'] = aca.build(L, K, TODAY)   # 같은 줄에서 학원 창 자료도(과목·수강료·층, okjeong/aca.json)
+    return K, TODAY
 
 
 def acad(L, A, bld):   # 공부(보습·종합·외국어)와 예체능만. 직업 학원·독서실 등은 뺌
@@ -384,6 +389,8 @@ if __name__ == '__main__':
             if L != D[k]:
                 D[k], D['at'][k] = L, at
             D.setdefault('v', {})[k] = hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:8]
+            if k == 'a' and '--raw' not in sys.argv:   # 학원 이름과 자리는 kid.json과 늘 같음. 받은 날이 창에 보이므로 그대로여도 새로 적음
+                json.dump(ACA['d'], open('okjeong/aca.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
             print(f'{name} {len(L)}곳')
         except No as e:
             print(f'{name}: {e} → 앞 자료를 그대로 둠')
