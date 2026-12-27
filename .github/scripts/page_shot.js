@@ -1,11 +1,12 @@
 // 단지 소개 페이지에 쓸 3D 사진 찍기 (page.yml이 새 단지에만 부름): node page_shot.js '{"prugio":0,"hca3":1}'   값 1 = 예정지(위에서 바로 내려다봄)
 // 저장소의 지도(okjeong/)를 그대로 띄워 단지마다 한 장 → apt/img/<짧은 이름>.<날짜>.jpg(1200x630) + .s.jpg(480x252). 통계 서버 등 바깥 주소는 three.js 말고 모두 막음
+// 학원 페이지(page_aca.py)의 사진은 이름이 'aca/…'이고 값이 {b: 건물이나 상권 상자 [x, z, 가로 반, 세로 반, 각, 높이, 0, 기울기], k: 거리 배수, t: 표시에 쓸 글, c: 표시 색(없으면 분홍), s: 작은 사진도} → aca/img/<이름>.<날짜>.jpg. 표시는 지도의 분홍 표시(aca/block.html의 #acPin)와 같은 뜻
 // 필요: playwright-core와 크롬. CHROME=실행 파일(없으면 깔려 있는 크롬), THREE=three.min.js 파일(없으면 cdnjs에서 받음)
 const { chromium } = require('playwright-core'), fs = require('fs'), path = require('path'), http = require('http');
 const ROOT = 'okjeong', OUT = 'apt/img', JOB = Object.entries(JSON.parse(process.argv[2])), DAY = new Date(Date.now() + 324e5).toISOString().slice(0, 10).replace(/-/g, '');
 const TYPE = { '.html': 'text/html', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
 (async () => {
-  if (!JOB.length) return; fs.mkdirSync(OUT, { recursive: true });
+  if (!JOB.length) return; for (const d of [OUT, 'aca/img']) fs.mkdirSync(d, { recursive: true });
   const srv = http.createServer((q, r) => { const f = decodeURIComponent(q.url.split(/[?#]/)[0]); fs.readFile(path.join(ROOT, f), (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(b); }); }).listen(0, '127.0.0.1');
   await new Promise(r => srv.once('listening', r)); const U = `http://127.0.0.1:${srv.address().port}/`;
   let bad = 0; for (let at = 0; at < JOB.length; at += 12) {   // 여러 곳을 돌면 메모리가 계속 늘어 12곳마다 브라우저를 새로 엶(한 번에 45곳이면 10GB 넘음)
@@ -16,14 +17,17 @@ const TYPE = { '.html': 'text/html', '.json': 'application/json', '.webp': 'imag
   await p.addInitScript(() => { window.__noLoop = true; });
   await p.goto(U + 'index.html', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__sim && window.__sim.ready, null, { timeout: 120000 }); await p.evaluate(() => window.__sim.ready());
   for (const [s, plan] of part) {
-    if (!await p.evaluate(([s, plan]) => { const a = window.__apt.list.find(a => a[1] === s); if (!a) return false;
+    const D = s.startsWith('aca/') ? 'aca/img' : OUT, f0 = s.replace('aca/', '');
+    if (!await p.evaluate(([s, plan]) => { if (plan.b) { const v = window.__kid.view(plan.b, { top: innerHeight * 0.95, up: 0.8 }); window.__sim.view(v.tx, v.tz, v.dist * plan.k, v.ph, 0); return true; } const a = window.__apt.list.find(a => a[1] === s); if (!a) return false;
       const V = plan ? [0.58, 0, 1] : a[5] ? [0.85, 0.5, 1.25] : a[6] && Math.max(a[6][0], a[6][1]) <= 75 ? [0.65, 0.5, 1.15] : [0.95, 0.5, 0.95];   // [기울기, 방향, 거리 배수] 예정지 / 공사장 / 작은 단지(앞 건물에 가리지 않게 더 위에서) / 보통
       const v = window.__apt.view(a); window.__sim.view(v.tx, v.tz, v.dist * V[2], V[0], V[1]); return true; }, [s, plan])) { console.log(s, '지도에 없음'); bad++; continue; }
     let ok = false; for (let i = 0; i < 600 && !(ok && i > 8); i++) { ok = await p.evaluate(() => { for (let q = 0; q < 6; q++) window.__sim.tick(0.03); return window.__region.idle(); }); await p.waitForTimeout(20); }
     if (!ok) { console.log(s, '다 지어지지 않아 건너뜀'); bad++; continue; }
-    const d = await p.evaluate(() => { window.__sim.render(); const c = document.querySelector('#c'); return [[1200, 630, 0.8], [480, 252, 0.72]].map(([w, h, q]) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); return k.toDataURL('image/jpeg', q).split(',')[1]; }); });
-    for (const f of fs.readdirSync(OUT)) if (new RegExp(`^${s}\\.\\d+\\.(s\\.)?jpg$`).test(f)) fs.unlinkSync(path.join(OUT, f));
-    d.forEach((x, i) => fs.writeFileSync(`${OUT}/${s}.${DAY}${i ? '.s' : ''}.jpg`, Buffer.from(x, 'base64'))); console.log(s, 'ok');
+    const d = await p.evaluate(j => { window.__sim.render(); const c = document.querySelector('#c');
+      const pin = g => { if (!j.t) return; const v = window.__feeG.cam.position.clone().set(j.b[0], j.b[5] + 2, j.b[1]).project(window.__feeG.cam), x = (v.x + 1) * 600, y = (1 - v.y) * 315 - 12; g.font = '800 34px "Apple SD Gothic Neo","Noto Sans CJK KR","Noto Sans KR","NanumGothic",sans-serif'; const w = g.measureText(j.t).width + 52; g.fillStyle = j.c || '#d6336c'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineJoin = 'round'; g.beginPath(); g.roundRect(x - w / 2, y - 76, w, 60, 30); g.stroke(); g.beginPath(); g.moveTo(x - 15, y - 18); g.lineTo(x, y); g.lineTo(x + 15, y - 18); g.stroke(); g.fill(); g.beginPath(); g.roundRect(x - w / 2, y - 76, w, 60, 30); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(j.t, x, y - 45); };
+      return [[1200, 630, j.b ? 0.7 : 0.8], [480, 252, 0.72]].slice(0, j.b && !j.s ? 1 : 2).map(([w, h, q], i) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); if (!i) pin(g); return k.toDataURL('image/jpeg', q).split(',')[1]; }); }, plan);
+    for (const f of fs.readdirSync(D)) if (new RegExp(`^${f0}\\.\\d+\\.(s\\.)?jpg$`).test(f)) fs.unlinkSync(path.join(D, f));
+    d.forEach((x, i) => fs.writeFileSync(`${D}/${f0}.${DAY}${i ? '.s' : ''}.jpg`, Buffer.from(x, 'base64'))); console.log(s, 'ok');
   }
   await b.close(); }
   srv.close(); console.log('사진', JOB.length, '곳, 문제', bad);

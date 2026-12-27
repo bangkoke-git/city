@@ -4,18 +4,21 @@ kid.json은 건물 상자(보러 가는 자리)만 함께 바꾸고 거리 셈�
 aca.json = {at: 받은 날,
   p 자리: [[x, z, 건물(kid.json과 같은 여덟 숫자, 없으면 0), 건물 이름, 주소, 상가 자리가 어림이면 1]],
   b 본사에서 확인한 이름: [[학원 이름을 찾는 글, 과목, 대상, 근거, 주소, 확인한 날]](aca_brand.json 그대로),
-  a 학원: [[이름, 자리 번호, 과목, 과목을 어디서 알았는지, 대상, 층·호, [[과정, 원]], 정원, 연 해, 대표 전화, 층(지하 -1, 모르면 0)]]}
+  a 학원: [[이름, 자리 번호, 과목, 과목을 어디서 알았는지, 대상, 층·호, [[과정, 원]], 정원, 연 해, 대표 전화, 층(지하 -1, 모르면 0), 수강료를 나이스가 아니라 분기 파일에서 채웠으면 1]],
+  fa 분기 파일의 기준 날짜(aca_fee.py, 나이스에 금액이 없는 학원만 채움)}
 과목 = m 수학 e 영어·외국어 k 국어·논술 x 과학·사회 u 음악 a 미술 d 무용·댄스 o 그 밖. 여러 과목이면 붙여 씀, 모르면 ''(추측하지 않음).
 어디서 = n 이름 r 등록한 과정과 교습비 h 본사(b의 번호를 뒤에 붙임, 예 h0). 대상 = 유초중고 가운데 자료에 적힌 것만."""
 import collections, json, os, re
 
+import aca_fee
+
 HERE = os.path.dirname(os.path.abspath(__file__)); BRAND = os.path.join(HERE, 'aca_brand.json')
 SPOT = os.path.join(HERE, 'aca_spot.json')   # 단지 상가 자리: [주소, 상가 건물 여덟 숫자, 어림이면 1, 건물 이름(등록 주소에 없을 때), 근거]. 새 단지 상가는 한 줄 더하기
 STUDY = [('m', r'수학|매쓰|매스|math|(?<!독)수리(?!에|부|점)|연산|플레이팩토|영수'),
-         ('e', r'영어|잉글리[쉬시]|잉글루|잉글리시|english|영수|IGSE|링키|셀레나|알파벳|파닉스|phonics|reading|grammar|회화|EIE|키즈엔리딩|토셀|외국어|(?<!국)어학원|일본어|중국어'),
-         ('k', r'(?<![외중])국어|(?<!수리)(?<!수리 )논술|국영수|독서(?!실)|문해|글쓰기|리터러시|독해|독서토론|정독'), ('x', r'과학|물리|화학|역사|한국사|사회탐구|사탐|과탐')]
+         ('e', r'영어|잉글리[쉬시]|잉글루|잉글리시|english|영수|IGSE|링키|셀레나|알파벳|파닉스|phonics|reading|grammar|회화|EIE|키즈엔리딩|토셀|외국어|(?<!국)어학원|일본어|(?<!초)중국어'),
+         ('k', r'한글|초중국어|(?<![외중])국어|(?<!수리)(?<!수리 )논술|국영수|독서(?!실)|문해|글쓰기|리터러시|독서토론|정독'), ('x', r'과학|물리|화학|역사|한국사|사회탐구|사탐|과탐')]
 ART = [('u', r'음악|피아노|드럼|기타(?!\()|바이올린|보컬|첼로|플[룻루]|우쿨|칼림바|piano|뮤직|music|성악|국악'), ('a', r'미술|드로잉|화실|디자인|아트(?!음악|센터)'),
-       ('d', r'무용|발레|댄스|댄싱'), ('o', r'공예|서예|연기|연극|뮤지컬|바둑|주산|도예|캘리|코딩|로봇')]
+       ('d', r'무용|발레|댄스|댄싱'), ('o', r'공예|서예|연기|연극|뮤지컬|바둑|주산|도예|캘리|(?<!레)코딩|로봇')]
 LV = [('유', r'유아|유치|유초|\b[5-7]세|[5-7]세'), ('초', r'초등|초중|유초|(?<!기)초[1-6]|초저|초고'), ('중', r'중등|중고|초중|중학|(?<![주집])중[1-3]'), ('고', r'고등|고교|중고|초중고|(?<!최)고[1-3]|수능|N수|재수')]
 s = lambda r, k: '' if str(r.get(k) or '').strip().lower() == 'null' else re.sub(r'\s+', ' ', str(r.get(k) or '')).strip()
 
@@ -29,13 +32,18 @@ def fees(t):   # '과정:금액, 과정:금액'. 과정 이름에 쉼표가 들�
     return out
 
 
-def subject(r, B):
+def subject(r, B, W):   # W = 과정과 교습비
     n, z = s(r, 'ACA_NM'), s(r, 'REALM_SC_NM'); T = ART if re.search('예능|기예', z) else STUDY if re.search('입시|국제', z) else STUDY + ART
-    F = ' '.join(q[0] for q in fees(s(r, 'PSNBY_THCC_CNTNT'))); got, how = '', []
+    F = ' '.join(q[0] for q in W); got, how = '', []
     for h, t in (('n', n), ('r', re.sub('보습·논술', '', ' '.join((F, s(r, 'LE_CRSE_LIST_NM'), s(r, 'LE_CRSE_NM'), s(r, 'LE_ORD_NM')))))):   # '보습·논술'은 보습 학원이면 다 붙는 등록 이름이라 국어로 보지 않음
         L = [k for k, p in T if k not in got and re.search(p, t, re.I)]
+        if T is not ART and '독해' in t and not {'k', 'e'} & set(got + ''.join(L)):   # 영어 학원의 '독해'는 영어
+            L.append('k')
         if L:
             got += ''.join(L); how.append(h)
+        if h == 'r' and T is not ART:   # '국영수과사 종합', '초등(국,수,사,과)'처럼 줄여 적은 과목
+            for q in re.findall(r'(?<![가-힣])(?:초등?|중등?|고등?|초중고?|종합)*((?:[국영수사과역]\s*[,·/]?\s*){3,}|(?:[국영수사과역]\s*[,·/]\s*)+[국영수사과역](?![가-힣]))', t.replace('단과', ' ')):
+                got += ''.join({v for c, v in zip('국영수사과역', 'kemxxx') if c in q} - set(got)); how = how if 'r' in how else how + ['r']
     lv = level(n + ' ' + re.sub(r'\(유아/초·중·고\)', '', F + ' ' + s(r, 'LE_CRSE_LIST_NM')))
     for i, b in enumerate(B):
         if re.search(b[0], n):
@@ -87,6 +95,7 @@ def build(R, K, at):   # R = 나이스 줄, K = kid.json의 a(지도 안의 교�
     for r in R:
         if s(r, 'REG_STTUS_NM') == '개원':
             by.setdefault(r['ACA_NM'], r)
+    X = aca_fee.load()
     P, at_, A, nm = [], {}, [], collections.defaultdict(collections.Counter); SP = {q[0]: q[1:] for q in json.load(open(SPOT, encoding='utf-8'))}
     for k in K:
         r = by.get(k[0])
@@ -100,8 +109,8 @@ def build(R, K, at):   # R = 나이스 줄, K = kid.json의 a(지도 안의 교�
         key = (x, z) if x is not None else addr
         if key not in at_:
             at_[key] = len(P); P.append([x, z, box, sp[2] if sp else '', addr] + [1] * bool(sp and sp[1]))
-        i = at_[key]; u, b = room(s(r, 'FA_RDNDA')); u = u[len(sp[2]):].strip() if sp and sp[2] and u.startswith(sp[2]) else u; f = floor(u, b, 0 if sp else k[4][5] if k[4] else 0); nm[i][b] += bool(b); g, how, lv = subject(r, B)
-        A.append([k[0], i, g, how, lv, u, fees(s(r, 'PSNBY_THCC_CNTNT')), int(r.get('TOFOR_SMTOT') or 0), int(s(r, 'ESTBL_YMD')[:4] or 0), tel(s(r, 'FA_TELNO')), f])
+        i = at_[key]; u, b = room(s(r, 'FA_RDNDA')); u = u[len(sp[2]):].strip() if sp and sp[2] and u.startswith(sp[2]) else u; f = floor(u, b, 0 if sp else k[4][5] if k[4] else 0); nm[i][b] += bool(b); W = fees(s(r, 'PSNBY_THCC_CNTNT')); V = [] if W else aca_fee.find(X, k[0]); g, how, lv = subject(r, B, W or V)
+        A.append([k[0], i, g, how, lv, u, W or V, int(r.get('TOFOR_SMTOT') or 0), int(s(r, 'ESTBL_YMD')[:4] or 0), tel(s(r, 'FA_TELNO')), f] + [1] * bool(V))
     for i, c in nm.items():
         P[i][3] = next((n for n, v in c.most_common(1) if v), P[i][3])
-    return {'at': at, 'p': P, 'b': B, 'a': sorted(A, key=lambda r: r[0])}
+    return {'at': at, 'fa': X.get('at', ''), 'p': P, 'b': B, 'a': sorted(A, key=lambda r: r[0])}

@@ -1,0 +1,36 @@
+/* 학원 상권·학원 소개 페이지(page_aca.py). 기본 모양은 apt/p.css */
+.k{display:inline-block;border-radius:99px;padding:2px 11px;background:#e3edf9;color:#1d4f91;font-size:14px;font-weight:700;line-height:1.6}
+.k.l{background:#e6f6ea;color:#1e6b30}
+.k.z{background:#e8ebef;color:#4a5058}
+.w{gap:6px 8px}
+.cn{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.go{margin-bottom:12px}
+.ch{display:flex;flex-wrap:wrap;gap:8px 6px}
+.ch button{min-height:44px;border:0;border-radius:99px;padding:0 14px;background:#edf0f4;color:#3d434b;font-size:15px}
+.ch small{display:inline;margin-left:5px;color:inherit;font-size:13px;font-weight:700}
+.ch [aria-pressed=true]{background:#6741d9;color:#fff}
+.bd{margin:0 0 8px;border-radius:12px;background:#f7f5fd}
+.bd summary{display:flex;align-items:center;gap:10px;min-height:58px;padding:8px 14px;list-style:none;cursor:pointer}
+.bd summary::-webkit-details-marker{display:none}
+.bd summary span{flex:1;min-width:0;font-weight:700}
+.bd summary b{color:#5a32c8;white-space:nowrap}
+.bd summary::after{content:"";width:8px;height:8px;margin-top:-4px;border:solid #6b5fa0;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.bd[open] summary::after{margin-top:4px;transform:rotate(-135deg)}
+.bd summary:focus-visible{outline:3px solid #e8912d;outline-offset:-2px;border-radius:12px}
+.bd .li{padding:0 14px 6px}
+.bd .fe{width:calc(100% - 28px);margin:0 14px 8px}
+.li a{display:block;padding:9px 18px 9px 0;border-top:1px solid #e2e3ee;color:#1d1d1f;text-decoration:none;position:relative}
+section>.li li:first-child a,.bd .li li:first-child a{border-top:0}
+.li a::after{content:"›";position:absolute;right:2px;top:9px;color:#1d4f91;font-weight:700}
+.li a:hover b{text-decoration:underline}
+.li b{font-size:15.5px}
+.li .f{color:#1e6b30;font-weight:700}
+.fe th{width:auto;font-weight:400}
+.fe td{width:110px;text-align:right;font-weight:700;white-space:nowrap;padding-right:0}
+.fe tr:first-child>*{border-top:0;padding-top:0}
+[hidden]{display:none!important}
+.md{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 12px;padding:4px;border-radius:14px;background:#e6e0f8}
+.md button{min-height:46px;border:0;border-radius:11px;background:none;color:#5a4a8c}
+.md [aria-pressed=true]{background:#fff;color:#5a32c8;box-shadow:0 1px 5px rgba(60,30,140,.25)}
+#ls .so{margin:0 0 6px}
+.bd .at{display:none}

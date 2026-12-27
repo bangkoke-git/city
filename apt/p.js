@@ -1,7 +1,7 @@
 /* 소개 페이지의 링크 복사와 통계. 방문은 지도와 같은 방법(sims/clk/head.html)으로 GoatCounter에 보냄: 한 기기에서 같은 것은 8시간에 한 번, 이 컴퓨터를 뺀다고 정한 기기(skipgc)와 시험용 주소는 안 셈.
    단추는 data-c 글자가 '소개 페이지 / …'로 쌓임 */
 (() => {
-  const K = 'city-gc', H = 288e5;
+  const K = 'city-gc', H = 288e5, PG = /\/aca\//.test(location.pathname) ? '학원 페이지' : '소개 페이지';   // 학원 상권·학원 페이지(city/aca/)는 이름을 따로 셈
   let CAME = false; try { CAME = !!localStorage.getItem(K); } catch (e) {}   // 이번 방문을 적기 전에 읽음
   /* 들어온 주소도 꼬리표도 없을 때의 이름(2026-12-25 사용자): 앱 이름 → 새로고침 → 전에 온 기기(즐겨찾기·주소창 등) → 첫 방문. 지도(clk/head.html)와 소개 페이지(apt/p.js)에 똑같은 글자로 둠, 고치면 둘 다 */
   const where = (came => {
@@ -24,11 +24,11 @@
   };
   const visit = () => send(location.pathname.replace(/index\.html$/, ''));
   if (document.visibilityState === 'visible') visit(); else document.addEventListener('visibilitychange', function f() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', f); visit(); } });
-  document.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) send('소개 페이지 / ' + b.dataset.c, true); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) send(PG + ' / ' + b.dataset.c, true); });
   { const u = navigator.userAgent, w = /KAKAOTALK/i.test(u) ? '카카오톡' : /NAVER\s?\(/i.test(u) ? '네이버 앱' : ''; if (w) send('유입 / ' + w, true); }   // 지도와 같은 이름(sims/clk/block.html)
   /* 머문 시간: 지도와 같은 구간과 셈법(화면이 가려졌거나 PC에서 다른 창을 쓰는 동안은 뺌). 지도의 '체류'와 섞이지 않게 이름을 따로 */
   const STAY = [[10, '10초'], [30, '30초'], [60, '1분'], [180, '3분'], [300, '5분'], [600, '10분']], pc = matchMedia('(hover:hover) and (pointer:fine)').matches; let away = false, ms = 0, at = performance.now();
-  const stay = () => { const t = performance.now(), d = t - at; at = t; if (document.hidden || away) return; ms += Math.min(d, 15000); while (STAY.length && ms >= STAY[0][0] * 1000) send('소개 페이지 체류 / ' + STAY.shift()[1] + ' 이상', true); if (!STAY.length) clearInterval(tick); };
+  const stay = () => { const t = performance.now(), d = t - at; at = t; if (document.hidden || away) return; ms += Math.min(d, 15000); while (STAY.length && ms >= STAY[0][0] * 1000) send(PG + ' 체류 / ' + STAY.shift()[1] + ' 이상', true); if (!STAY.length) clearInterval(tick); };
   const tick = setInterval(stay, 1000);
   document.addEventListener('visibilitychange', () => { at = performance.now(); });
   if (pc) { addEventListener('blur', () => { stay(); away = true; }); addEventListener('focus', () => { at = performance.now(); away = false; }); }

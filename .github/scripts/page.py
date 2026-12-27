@@ -4,10 +4,12 @@
 - 새 단지: 할 일 없음. 지도에 올라가면 page.yml이 3D 사진을 찍고(page_shot.js) 페이지를 만듦. 시세·관리비가 나중에 들어오면 다음 날 저절로 붙음
 - python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
 - 등수와 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
+- 학원 상권과 학원 소개 페이지(aca/)는 page_aca.py. 사진 찍을 곳과 sitemap.xml은 여기서 함께
 - 날짜만 바뀐 페이지는 7일 동안 다시 쓰지 않음(저장소가 날마다 백여 개씩 바뀌지 않게)
 - 사진을 다시 찍으면 파일 이름의 날짜가 바뀜(카카오톡·네이버가 옛 사진을 기억하기 때문)
 """
 import datetime as dt, glob, hashlib, html, json, math, os, re, sys
+import page_aca
 
 BASE = 'https://bangkoke-git.github.io/city/'
 SITE = '옥정·회천신도시·양주역세권 3D 지도'   # 지도의 제목과 같게(sims/og_patch.py)
@@ -171,9 +173,10 @@ def deals(T, D):
 <p><time>{int(D['at'][4:6])}월 {int(D['at'][6:])}일</time>에 확인 · 출처 <a href="https://rt.molit.go.kr" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템</a></p></section>'''
 
 
-def shell(title, desc, url, img, alt, body, ld=''):
+def shell(title, desc, url, img, alt, body, ld='', hide=False):   # hide = 검색에 올리지 않음(내용이 적은 학원)
     v = lambda f: hashlib.md5(open(f'{OUT}/{f}', 'rb').read()).hexdigest()[:8]
     up = '../' if url.count('/') > BASE.count('/') + 1 else ''
+    sub, css = url[len(BASE):].split('/')[0], up if url.startswith(BASE + 'apt/') else up + '../apt/'
     return f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -181,7 +184,7 @@ def shell(title, desc, url, img, alt, body, ld=''):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
-<link rel="canonical" href="{url}">
+{'<meta name="robots" content="noindex,follow">' + chr(10) if hide else ''}<link rel="canonical" href="{url}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:site_name" content="{SITE}">
@@ -195,9 +198,9 @@ def shell(title, desc, url, img, alt, body, ld=''):
 <meta property="og:image:alt" content="{esc(alt)}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{up}../okjeong/icon-192.png">
-<link rel="stylesheet" href="{up}p.css?{v('p.css')}">
-<script defer src="{up}p.js?{v('p.js')}"></script>
-{f'<script defer src="{up}live.js?{v("live.js")}"></script>' + chr(10) if 'id="lv"' in body else ''}{ld}</head>
+<link rel="stylesheet" href="{css}p.css?{v('p.css')}">
+{f'<link rel="stylesheet" href="{up}a.css?{v("../aca/a.css")}">' + chr(10) if sub == 'aca' else ''}<script defer src="{css}p.js?{v('p.js')}"></script>
+{f'<script defer src="{up}a.js?{v("../aca/a.js")}"></script>' + chr(10) if 'class="ch"' in body else ''}{f'<script defer src="{up}live.js?{v("live.js")}"></script>' + chr(10) if 'id="lv"' in body else ''}{ld}</head>
 <body>
 {body}
 </body>
@@ -213,7 +216,7 @@ def academies(p, A):   # 걸어갈 거리(직선 500m) 안의 학원 → (모두
     return len(L), [(k, t, c) for k, t in KIND for c in [sum(k in s for s in L)] if c]
 
 
-def page(p, L, I, F, P, D, A):
+def page(p, L, I, F, P, D, A, AC):
     name, slug, k = p['name'], p['slug'], key(p['name'])
     R, T = facts(p, I, F, P), D['names'].get(k)
     pre = (p['site'] or name in PRE) and not I.get(k, {}).get('use')
@@ -241,7 +244,11 @@ def page(p, L, I, F, P, D, A):
     body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 이번 달 칸과 함께 live.js가 채움. 자료가 없으면 칸이 사라짐
     if acn:   # 지도의 아파트 창 '학원' 칸을 짧게(2026-12-27). 누르면 지도에서 그 과목이 펼쳐진 목록이 열림
         top = max(c for _, _, c in acs)
-        body += f'<section><h2>걸어갈 수 있는 학원 {acn}곳</h2>\n<ul class="ac">' + ''.join(f'<li{DIM if k == "z" else ""}><a href="../../okjeong/#apt={slug}&amp;tab=aca&amp;sub={k}" data-c="학원 / {t}"><span>{t}</span><i><u style="width:{round(c / top * 100)}%"></u></i><b>{c}곳</b></a></li>' for k, t, c in acs) + '</ul>\n<p>직선 500m 안, 걸어서 10분쯤이에요. 과목을 누르면 지도에서 가까운 순서로 볼 수 있어요. 여러 과목을 가르치는 곳은 과목마다 셌어요.</p></section>\n'
+        body += f'<section><h2>걸어갈 수 있는 학원 {acn}곳</h2>\n<ul class="ac">' + ''.join(f'<li{DIM if k == "z" else ""}><a href="../../okjeong/#apt={slug}&amp;tab=aca&amp;sub={k}" data-c="학원 / {t}"><span>{t}</span><i><u style="width:{round(c / top * 100)}%"></u></i><b>{c}곳</b></a></li>' for k, t, c in acs) + '</ul>\n<p>직선 500m 안, 걸어서 10분쯤이에요. 과목을 누르면 지도에서 가까운 순서로 볼 수 있어요. 여러 과목을 가르치는 곳은 과목마다 셌어요.</p>'
+        t = min(AC.T, key=lambda t: math.hypot(t['x'] - p['x'], t['z'] - p['z']))
+        if math.hypot(t['x'] - p['x'], t['z'] - p['z']) <= 1000:   # 걸어갈 만한 상권이면 그 모아보기 페이지로(2026-12-27)
+            body += f'<p class="go"><a class="b v" href="../../aca/{t["k"]}/" data-c="학원 상가 보기">📚 {esc(t["n"])} 학원 {len(t["L"])}곳 모아보기</a></p>'
+        body += '</section>\n'
     if pre:
         body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T:
@@ -260,11 +267,11 @@ def page(p, L, I, F, P, D, A):
     return shell(title, desc, f'{BASE}apt/{slug}/', f'apt/img/{img}.jpg', name + ' 3D', body, '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n')
 
 
-def listing(L, I, F):
+def listing(L, I, F, ac):
     G = {}
     for p in L:
         G.setdefault(p['area'], []).append(p)
-    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n'
+    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n'
     for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍지구', '삼숭동', '양주역 둘레'):
         q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
         if q:
@@ -294,11 +301,17 @@ def save(f, t):
     return 1
 
 
+def academy_data():
+    s = open('okjeong/index.html', encoding='utf-8').read()
+    return page_aca.Data(load('okjeong/aca.json'), table(s, r'\[\["[^"]+",\[[-\d.e,]+\],"[a-z0-9]+"\]'), area), [(f[0], f[2], f[3]) for f in table(s, r'\[\["[^"\]]+","아파트",-?[\d.]+') if f[1] == '학교']
+
+
 def main():
-    L = places()
+    L, (AC, SCH) = places(), academy_data()
     if '--need' in sys.argv:
         want = set(sys.argv[sys.argv.index('--need') + 1:])
-        print(json.dumps({p['slug']: int(p['plan']) for p in L if p['slug'] in want or not photo(p['slug'])}))
+        J = {k: v for k, v in page_aca.shots(AC).items() if k in want or not page_aca.photo(k[4:])}
+        print(json.dumps({**{p['slug']: int(p['plan']) for p in L if p['slug'] in want or not photo(p['slug'])}, **J}, ensure_ascii=False, separators=(',', ':')))
         return
     get = lambda f: load(f'okjeong/{f}.json')
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
@@ -309,11 +322,13 @@ def main():
         print('사진이 없어 이번에 뺀 곳:', no)
     L = [p for p in L if photo(p['slug'])]
     save(f'{OUT}/live.js', live())
-    new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D, A))}
-    top = save(f'{OUT}/index.html', listing(L, I, F))
+    new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D, A, AC))}
+    top = save(f'{OUT}/index.html', listing(L, I, F, len(AC.L)))
+    put = lambda title, desc, url, img, alt, body, ld=None, hide=False: shell(title, desc, url, img, alt, body, '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n' if ld else '', hide)
+    acs = page_aca.make(AC, [{**p, 'img': photo(p['slug'])} for p in L if not p['plan']], SCH, far, put, save)
     old = dict(re.findall(r'<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>', open('sitemap.xml', encoding='utf-8').read())) if os.path.exists('sitemap.xml') else {}
     today, rows = NOW.strftime('%Y-%m-%d'), []
-    for u, ch in [(BASE + 'okjeong/', 0), (BASE + 'apt/', top), *((f'{BASE}apt/{p["slug"]}/', p['slug'] in new) for p in L)]:
+    for u, ch in [(BASE + 'okjeong/', 0), (BASE + 'apt/', top), *((f'{BASE}apt/{p["slug"]}/', p['slug'] in new) for p in L), *acs]:
         rows.append(f'<url><loc>{u}</loc><lastmod>{today if ch or u not in old else old[u]}</lastmod></url>')
     open('sitemap.xml', 'w', encoding='utf-8').write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + '\n'.join(rows) + '\n</urlset>\n')
     print('단지', len(L), '곳, 새로 쓴 페이지', len(new))
