@@ -122,7 +122,17 @@ def hread(b):   # 자료가 0건인 것(빈 목록)과 못 받은 것을 나눔
     return [{x.tag: (x.text or '').strip() for x in i} for i in t.iter('item')]
 
 
-hget = lambda op, **q: call(HIRA + op, 'DATA_GO_KR_KEY', 'serviceKey', hread, numOfRows='100', pageNo='1', **q)
+DOWN = []   # 심평원 서버가 안 받아 주는 컴퓨터면 병원마다 오래 기다리지 않게, 이어서 두 번 못 받으면 그날은 더 안 물어봄
+
+
+def hget(op, **q):
+    if len(DOWN) > 1:
+        raise No('심평원 서버가 안 받아 줌')
+    try:
+        L = call(HIRA + op, 'DATA_GO_KR_KEY', 'serviceKey', hread, tries=4, numOfRows='100', pageNo='1', **q)
+    except No as e:
+        DOWN.append(str(e)); raise
+    DOWN.clear(); return L
 
 
 def ykiho(n):   # 심평원의 병원 번호
@@ -195,6 +205,7 @@ def pharmacy(shops):   # 약국 [이름, 전화, x, z, 시간]. 국립중앙의�
 
 def hospitals(D):   # D = kid.json. 병원 창 자료 모두. 심평원만 못 받으면 그 칸은 앞 자료를 그대로 → (자료, 모두 받았는지)
     old, ok, out = json.load(open(HOUT, encoding='utf-8'))['h'], True, {}; K = peds(D['h'], old); W = {**HOSP, **{n: r[0].replace(' ', '') for n, r in K.items()}}; PH = pharmacy(D['s'])
+    print(f'소아과 {len(K)}곳, 약국 {len(PH)}곳', flush=True)
     for n, v in detail(W).items():
         if n in K:
             r = K[n]; b = r[4] or PED_AT.get(W[n], 0); x, z = (b[0], b[1]) if W[n] in PED_AT else r[2:4]; u, bn = aca.room(r[5].split(' ', 2)[2] if len(r[5].split(' ', 2)) > 2 else ''); fl = aca.floor(u, bn, b[5] if b else 0)
