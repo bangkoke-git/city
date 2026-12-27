@@ -11,9 +11,9 @@
     const FAKE = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined : FAKE, set: () => true, apply: () => FAKE, construct: () => FAKE });
     const none = () => {}, key = t => t.replace(/\s+/g, '').toLowerCase();
     const window = { __facts: facts, __stn: /*@STN*/{}/*@STN_E*/, __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: none };
-    ((window, document, fetch, addEventListener, dispatchEvent, requestAnimationFrame, matchMedia, localStorage, location, setInterval) => {
+    ((window, document, fetch, addEventListener, dispatchEvent, requestAnimationFrame, matchMedia, localStorage, location, setInterval, MutationObserver) => {
 /*@CODE*/
-    })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE, none);   // setInterval도 가짜: 지도의 되풀이 시계(소아과 진료 상태)가 돌면 검사가 끝나지 않음(2026-12-27)
+    })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE, none, FAKE);   // MutationObserver도 가짜: 학교 창의 등수(2026-12-28). setInterval도 가짜: 지도의 되풀이 시계(소아과 진료 상태)가 돌면 검사가 끝나지 않음(2026-12-27)
     /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), fut 2032년 거주 점수(짓는 중인 곳도, 없으면 null), kid 나이대별 점수} */
     const one = async name => {
       const [R, A, K, B] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all(), window.__live.next()]), F = B[name], G = F && F.s != null && window.__live.place(B, name), q = A[name], p = q && q.s != null && window.__live.place(A, name);
