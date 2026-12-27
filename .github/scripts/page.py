@@ -310,7 +310,7 @@ def main():
     L, (AC, SCH) = places(), academy_data()
     if '--need' in sys.argv:
         want = set(sys.argv[sys.argv.index('--need') + 1:])
-        J = {k: v for k, v in page_aca.shots(AC).items() if k in want or not page_aca.photo(k[4:])}
+        J = page_aca.need(AC, want)
         print(json.dumps({**{p['slug']: int(p['plan']) for p in L if p['slug'] in want or not photo(p['slug'])}, **J}, ensure_ascii=False, separators=(',', ':')))
         return
     get = lambda f: load(f'okjeong/{f}.json')

@@ -1,17 +1,26 @@
 // 단지 소개 페이지에 쓸 3D 사진 찍기 (page.yml이 새 단지에만 부름): node page_shot.js '{"prugio":0,"hca3":1}'   값 1 = 예정지(위에서 바로 내려다봄)
 // 저장소의 지도(okjeong/)를 그대로 띄워 단지마다 한 장 → apt/img/<짧은 이름>.<날짜>.jpg(1200x630) + .s.jpg(480x252). 통계 서버 등 바깥 주소는 three.js 말고 모두 막음
 // 학원 페이지(page_aca.py)의 사진은 이름이 'aca/…'이고 값이 {b: 건물이나 상권 상자 [x, z, 가로 반, 세로 반, 각, 높이, 0, 기울기], k: 거리 배수, t: 표시에 쓸 글, c: 표시 색(없으면 분홍), s: 작은 사진도} → aca/img/<이름>.<날짜>.jpg. 표시는 지도의 분홍 표시(aca/block.html의 #acPin)와 같은 뜻
+// 이름이 'aca/all'이면 지도를 띄우지 않고, 상권 사진을 한 장에 모아 전체 목록의 대표 사진을 만듦 {n: 학원 수, L: [[상권 짧은 이름, 이름]]} → aca/img/all.<학원 수>.jpg
 // 필요: playwright-core와 크롬. CHROME=실행 파일(없으면 깔려 있는 크롬), THREE=three.min.js 파일(없으면 cdnjs에서 받음)
 const { chromium } = require('playwright-core'), fs = require('fs'), path = require('path'), http = require('http');
-const ROOT = 'okjeong', OUT = 'apt/img', JOB = Object.entries(JSON.parse(process.argv[2])), DAY = new Date(Date.now() + 324e5).toISOString().slice(0, 10).replace(/-/g, '');
+const ROOT = 'okjeong', OUT = 'apt/img', ALL = JSON.parse(process.argv[2]), SUM = ALL['aca/all'], JOB = Object.entries(ALL).filter(j => j[0] !== 'aca/all'), DAY = new Date(Date.now() + 324e5).toISOString().slice(0, 10).replace(/-/g, '');
 const TYPE = { '.html': 'text/html', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
+const LAUNCH = { ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] };
+async function sum({ n, L }) {   // 위 줄 넷, 아래 줄 나머지. 이름은 바깥쪽 모서리, 가운데에 큰 제목
+  const D = 'aca/img', b = await chromium.launch(LAUNCH), p = await b.newPage({ viewport: { width: 1200, height: 630 } }), up = Math.ceil(L.length / 2), F = fs.readdirSync(D);
+  const cell = ([k, t], i) => { const f = F.filter(f => new RegExp(`^${k}\\.\\d+\\.s\\.jpg$`).test(f)).sort().pop(); if (!f) throw new Error(k + ' 상권 사진이 없음'); return `<div style="flex:1 1 ${Math.floor(1200 / (i < up ? up : L.length - up)) - 6}px;background-image:url(data:image/jpeg;base64,${fs.readFileSync(path.join(D, f), 'base64')})"><span style="${i < up ? 'top' : 'bottom'}:16px">${t}</span></div>`; };
+  await p.setContent(`<style>*{box-sizing:border-box}body{margin:0;width:1200px;height:630px;display:flex;flex-wrap:wrap;gap:4px;background:#fff;overflow:hidden;font-family:"Noto Sans CJK KR","Noto Sans KR","NanumGothic",sans-serif;font-weight:800;color:#fff}div{position:relative;height:313px;background-size:cover;background-position:center}span{position:absolute;left:50%;transform:translateX(-50%);padding:6px 16px 8px;border-radius:99px;background:rgba(20,20,40,.78);font-size:26px;white-space:nowrap}main{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:24px 56px 30px;border:6px solid #fff;border-radius:32px;background:#6741d9;text-align:center;white-space:nowrap;font-size:92px;line-height:1.2;letter-spacing:-.03em}small{display:block;margin-top:6px;font-size:34px;letter-spacing:-.01em}</style>${L.map(cell).join('')}<main>양주 학원 ${n}곳<small>상가별 · 과목별로 모아보기</small></main>`);
+  await p.evaluate(() => document.fonts.ready); const d = await p.screenshot({ type: 'jpeg', quality: 82 }); await b.close();
+  for (const f of F) if (/^all\.\d+\.jpg$/.test(f)) fs.unlinkSync(path.join(D, f)); fs.writeFileSync(`${D}/all.${n}.jpg`, d); console.log('aca/all ok');
+}
 (async () => {
-  if (!JOB.length) return; for (const d of [OUT, 'aca/img']) fs.mkdirSync(d, { recursive: true });
+  for (const d of [OUT, 'aca/img']) fs.mkdirSync(d, { recursive: true }); if (!JOB.length) { if (SUM) await sum(SUM); return; }
   const srv = http.createServer((q, r) => { const f = decodeURIComponent(q.url.split(/[?#]/)[0]); fs.readFile(path.join(ROOT, f), (e, b) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(b); }); }).listen(0, '127.0.0.1');
   await new Promise(r => srv.once('listening', r)); const U = `http://127.0.0.1:${srv.address().port}/`;
   let bad = 0; for (let at = 0; at < JOB.length; at += 12) {   // 여러 곳을 돌면 메모리가 계속 늘어 12곳마다 브라우저를 새로 엶(한 번에 45곳이면 10GB 넘음)
   const part = JOB.slice(at, at + 12);
-  const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
+  const b = await chromium.launch(LAUNCH);
   const p = await (await b.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })).newPage(); p.on('pageerror', e => { bad++; console.log('페이지 오류', e.message.slice(0, 200)); });
   await p.route('**/*', r => { const u = r.request().url(); if (u.startsWith(U)) return r.continue(); if (!u.endsWith('/three.min.js')) return r.abort(); return process.env.THREE ? r.fulfill({ body: fs.readFileSync(process.env.THREE), contentType: 'text/javascript' }) : r.continue(); });
   await p.addInitScript(() => { window.__noLoop = true; });
@@ -30,5 +39,5 @@ const TYPE = { '.html': 'text/html', '.json': 'application/json', '.webp': 'imag
     d.forEach((x, i) => fs.writeFileSync(`${D}/${f0}.${DAY}${i ? '.s' : ''}.jpg`, Buffer.from(x, 'base64'))); console.log(s, 'ok');
   }
   await b.close(); }
-  srv.close(); console.log('사진', JOB.length, '곳, 문제', bad);
+  srv.close(); if (SUM) await sum(SUM); console.log('사진', JOB.length, '곳, 문제', bad);
 })().catch(e => { console.error(e); process.exit(1); });
