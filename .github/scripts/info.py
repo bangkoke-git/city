@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (날마다 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장. K-apt에 없는 주차 대수·세대수·사용승인일도 건축물대장으로), n 세대수, rent 1=임대 단지(매매 신고가 있으면 뺌), pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장. K-apt에 없는 주차 대수·세대수·사용승인일도 건축물대장으로), n 세대수, rent 1=임대 단지(매매 신고가 있으면 뺌), pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, pt [[전용㎡, 세대수(모르면 0)], …]·ph 난방·pg 1=같은 지구를 보고 적은 난방·pr 1=임대(plan_map.json의 ty·heat·hs·rent, 예상 관리비·인구에 씀), st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
@@ -240,7 +240,7 @@ def main():
     at, pos = spots(), places()
     old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'st2', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
-    PLAN, plans = {'pn', 'pm'}, {key(k): p for k, p in plan.items()}
+    PLAN, plans = {'pn', 'pm', 'ph', 'pg', 'pt', 'pr'}, {key(k): p for k, p in plan.items()}
     code = {key(n): w[0] for n, w in want.items()}
     got, miss, lost, bad = {}, 0, False, set()
     if up:
@@ -292,6 +292,9 @@ def main():
             v['pn'] = p['n']
             if p.get('m'):
                 v['pm'] = p['m']
+        if p.get('ty'):   # 예상 관리비·인구(지도 near/block.html의 est). 입주한 뒤에도 실제 자료가 나올 때까지 쓰므로 세대수와 상관없이 남김
+            v['pt'] = p['ty']
+            v.update({a: p[b] for a, b in (('ph', 'heat'), ('pg', 'hs'), ('pr', 'rent')) if p.get(b)})
         if n not in pos:
             continue
         lon, lat = pos[n]
