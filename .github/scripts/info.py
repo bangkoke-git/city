@@ -244,7 +244,7 @@ def main():
     code = {key(n): w[0] for n, w in want.items()}
     got, miss, lost = {}, 0, False
     if up:
-        with cf.ThreadPoolExecutor(3) as ex:
+        with cf.ThreadPoolExecutor(2) as ex:   # 셋이 함께 물으면 오류 코드 04가 자주 남(2026-12-27에 120곳 가운데 21곳, fee.py와 같음)
             jobs = {c: ex.submit(kapt, c) for c in sorted(set(code.values()))}
         for c, j in jobs.items():
             try:
@@ -258,7 +258,7 @@ def main():
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
     lots, have = {key(k): v for k, v in BOOK.items()}, {key(n) for n in want if 'bc' in old.get(key(n), {})}   # 건축물대장은 안 바뀌므로 건폐율이 없는 단지만
     todo = {**{c: None for k, c in code.items() if got.get(c) and k not in have}, **{k: v for k, v in lots.items() if k not in code and 'bc' not in old.get(k, {})}} if up else {}
-    with cf.ThreadPoolExecutor(3) as ex:
+    with cf.ThreadPoolExecutor(2) as ex:
         for c, j in {c: ex.submit(book, *(w or WHERE[c])) for c, w in todo.items()}.items():
             try:
                 r = j.result()
