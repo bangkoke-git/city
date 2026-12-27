@@ -5,7 +5,7 @@
 - 15097972 '지역별(행정동) 성별 연령별 주민등록 인구수' = 그 달 말일의 인구
 now.json = {ym: 기준 월, pop: {읍면동: 인구}, born: {읍면동: 그 해 1월부터 기준 월까지의 합}, base: {읍면동: 2020년 같은 달 인구}, months: {달: {읍면동: 아기 수}}}
 - 두 파일이 같은 달까지 다 올라왔고, 그 해 1월부터 빠진 달이 하나도 없을 때만 바꿈. 하나라도 이상하면 지난 값을 그대로 둠
-- base는 now_base.json(2020년 1~12월, 바뀌지 않는 지난 자료). 그 뒤 나뉜 동은 AREA에서 합쳐 견줌
+- base는 now_base.json(2020년 1~12월, 바뀌지 않는 지난 자료. jumin.mois.go.kr에서 한 번 받음, 두 누리집의 값은 같음). 그 뒤 나뉜 동은 AREA에서 합쳐 견줌
 """
 import csv, datetime, http.client, http.cookiejar, io, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
