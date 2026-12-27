@@ -89,7 +89,7 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .lvK .lvB{align-self:stretch;margin-top:auto;text-align:center}
 .lvL a:hover .lvB,.lvK a:hover .lvB{background:#163d70}
 .lvF a:hover .lvB{background:#452581}
-@media(max-width:420px){.lvK{grid-template-columns:1fr 1fr}.lvL{gap:0;font-size:14px}.lvL .lvG{padding-left:10px}.lvL b{margin-left:5px;font-size:20px}.lvL .lvN{margin-left:5px;padding:4px 8px;font-size:13px;vertical-align:2px}.lvL .lvB{padding:7px 8px;font-size:12px}.lvE{display:none}}
+@media(max-width:420px){.lvK{grid-template-columns:1fr 1fr}.lvL{gap:0;font-size:14px}.lvL .lvG{padding-left:10px}.lvL b{margin-left:5px;font-size:20px}.lvL .lvN{margin-left:5px;padding:4px 8px;font-size:13px;vertical-align:2px}.lvL .lvB{padding:7px 8px;font-size:12px}.lvE{display:none}.lvM{display:inline-block;width:min-content;white-space:normal;line-height:1.2;vertical-align:middle}.lvM span{white-space:nowrap}}
 @media(max-width:380px){.lvL{font-size:13px}.lvL .lvG{padding-left:8px}.lvL b{margin-left:4px;font-size:18px}.lvL .lvN{margin-left:4px;padding:4px 7px;font-size:12px}.lvL a+a{padding:0 5px 0 4px}.lvL .lvB{padding:7px 6px}}
 /* 이번 달 세 칸과 동네 두 줄(live.js가 채움). 누르면 지도 단지 창의 그 칸이 열림 */
 .nwM{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;min-height:112px;margin:0 0 12px}
