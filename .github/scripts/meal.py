@@ -5,7 +5,7 @@ s: {학교: [[첫날, 끝날, 이름, 학년('12' = 1·2학년만, 모두면 '')
 한 학교만 안 받아지면 그 학교는 지난 자료를 그대로 두고, 절반 넘게 안 받아지면 지난 파일을 통째로 두고 끝 번호 75(steady.py)"""
 import concurrent.futures, datetime, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
-from steady import MISS
+from steady import MISS, report
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../okjeong/meal.json')
 KEEP, AHEAD = 7, 60
 BACK, FAR, MOST = 60, 150, 14   # 일정: 지난 며칠부터(이미 시작한 방학), 앞으로 며칠까지, 많아야 몇 개
@@ -99,7 +99,7 @@ def main():
         L = [r for n in names for r in every('schoolInfo', SCHUL_NM=n)] if names else every('schoolInfo', LCTN_SC_NM='경기도')
     except No as e:
         print('학교 목록을 못 받음', e); return MISS
-    S = {r['SCHUL_NM']: r['SD_SCHUL_CODE'] for r in L if re.match(r'\s*경기도 양주시\s', r.get('ORG_RDNMA') or '')}; new, bad = {}, []
+    S = {r['SCHUL_NM']: r['SD_SCHUL_CODE'] for r in L if re.match(r'\s*경기도 양주시\s', r.get('ORG_RDNMA') or '')}; new, bad, gone = {}, [], []
     info = {r['SCHUL_NM']: [(r.get(k) or '').strip() for k in ('ORG_TELNO', 'HMPG_ADRES', 'FOND_YMD')] for r in L if r['SCHUL_NM'] in S}; pa, pb = (f'{now + datetime.timedelta(n):%Y%m%d}' for n in (-BACK, FAR)); sch = {}
 
     def one(n):
@@ -114,10 +114,12 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(4) as p:
         for n, v in p.map(one, sorted(S)):
             if isinstance(v, str):
-                bad.append(f'{n} {v}'); v = {d: x for d, x in old.get(n, {}).items() if d >= a}
+                bad.append(f'{n} {v}'); gone.append(n); v = {d: x for d, x in old.get(n, {}).items() if d >= a}
             new[n] = v
     print(f'양주시 학교 {len(S)}곳, 급식이 올라온 곳 {sum(map(bool, new.values()))}곳, 실패(지난 값 유지) {len(bad)}곳', bad)
     print(f'일정이 있는 곳 {sum(map(bool, sch.values()))}곳, 전화 {sum(bool(v[0]) for v in info.values())}곳, 홈페이지 {sum(bool(v[1]) for v in info.values())}곳')
+    if S and not names:
+        report(gone)
     if not S or len(bad) * 2 > len(S):
         return MISS
     with open(OUT, 'w', encoding='utf-8') as f:   # 학교마다 한 줄

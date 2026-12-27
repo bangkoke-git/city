@@ -254,7 +254,8 @@ def main():
         print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *x[5]] for x in names[name]], '똑같은 신고', [len(by[k][name]) - len(b) for k, b in zip(('sale', 'rent'), both)])
         print('순위', json.dumps({name: rank[name]}, ensure_ascii=False))
     if len(names) < len(cur.get('names', {})) * 0.8:
-        raise SystemExit('이어진 단지가 갑자기 줄어 저장하지 않음')
+        print('이어진 단지가 갑자기 줄어 저장하지 않음')   # 정부 서버가 일부만 준 때일 수 있어 고장으로 안 침
+        return MISS
     if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank}, full])):
         print('그대로')
         return 0 if ok else MISS

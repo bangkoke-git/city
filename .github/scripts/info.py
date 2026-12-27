@@ -11,7 +11,7 @@
 import concurrent.futures as cf, datetime, hashlib, http.cookiejar, io, json, math, os, random, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
-from steady import MISS
+from steady import MISS, report
 
 OUT = 'okjeong/info.json'
 NAMES = dict(re.findall(r'(\w+):["\']([^"\']+)', re.search(r'window\.__stn\s*=\s*\{[^}]*\}', open('okjeong/index.html', encoding='utf-8').read())[0]))   # 짓고 있는 7호선 두 역의 이름은 지도에 적힌 한 줄(window.__stn)에서만 정함
@@ -242,7 +242,7 @@ def main():
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
     PLAN, plans = {'pn', 'pm'}, {key(k): p for k, p in plan.items()}
     code = {key(n): w[0] for n, w in want.items()}
-    got, miss, lost = {}, 0, False
+    got, miss, lost, bad = {}, 0, False, set()
     if up:
         line = sorted(set(code.values()))
         random.shuffle(line)   # 뒤쪽 스무 곳쯤은 오류 코드 04로 빠지는 날이 있어(2026-12-27), 날마다 같은 단지가 빠지지 않게 차례를 섞음. 둘씩만 물으면 15분을 넘김
@@ -252,8 +252,10 @@ def main():
             try:
                 got[c], ok = j.result()
                 miss += not ok
+                bad |= set() if ok else {c}
             except fee.ApiError as e:
                 miss += 1
+                bad.add(c)
                 print(c, '실패(지난 값 유지)', e)
     else:
         miss, lost = miss + 1, True
@@ -315,6 +317,8 @@ def main():
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
         print('바뀜', len(new['names']), '곳')
+    if up:
+        report(n for n, w in want.items() if w[0] in bad)
     return MISS if lost or sum(c in got for c in set(code.values())) < len(set(code.values())) / 2 else 0   # 몇 곳만 빠진 것은 흔한 일이라 다음 차례에
 
 

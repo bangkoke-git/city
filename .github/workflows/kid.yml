@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install -q openpyxl==3.1.5   # 학원 수강료 분기 파일(aca_fee.py)이 엑셀
         continue-on-error: true
-      - id: run   # 10일 넘게 계속 못 받을 때만 실패로 끝남
-        run: python3 .github/scripts/steady.py kid 10 45 python3 .github/scripts/kid.py
+      - id: run   # 3일 내내 못 받거나, 같은 곳이 일주일 넘게 빠지거나, 스크립트가 고장 나면 알림(steady.py)
+        run: python3 .github/scripts/steady.py kid 3 45 python3 .github/scripts/kid.py
         env:   # 인증키는 모두 GitHub 비밀값에만 있음
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
@@ -34,8 +34,10 @@ jobs:
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
         run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json .github/scripts/aca_fee.json .github/miss
-      - name: 며칠째 못 받아 알림
+      - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
         if: steps.run.outputs.alert
+        env:
+          ALERT: ${{ steps.run.outputs.alert }}
         run: |
-          echo '::error::아이와 살기 자료 자료를 10일 넘게 한 번도 다 받지 못했습니다. 지도에는 지난 값이 그대로 나옵니다. 클로드에게 이 메일을 보여 주세요.'
+          echo "::error::$ALERT"
           exit 1

@@ -15,7 +15,7 @@
 """
 import json, re, html, datetime, sys, time, urllib.request
 
-from steady import MISS
+from steady import MISS, PART, report
 
 OUT = 'okjeong/progress.json'
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
@@ -28,6 +28,8 @@ EPT_URL = 'https://brand.hldni.com/sub/views/work/work_view?aidx=1efcf22b3c2563a
 A26_URL = 'https://apply.lh.or.kr/lhapply/land/cwsttList.do?bzdtNm=%ED%9A%8C%EC%B2%9C'   # bzdtNm = 회천
 HSF_URL = 'https://www.hs-thehue.com:446/ver01/constinfo/constinfo001_view.asp?sCODE=2033500&DO=PROGRESS'
 HSF_BARS = ('가설', '토공사', '골조', '마감', '준공')   # 막대 차례(이름은 배경 그림 안에 있음)
+NAMES = {'dt': '옥정중앙역 디에트르', 'a22': '양주옥정 A22블록', 'gw': '지웰엘리움양주덕계역', 'mo': '모아엘가', 'pg': '회천중앙역 파라곤', 'ept': '양주덕정역 에피트', 'a26': '양주회천 A26블록', 'hsf': '덕계역 한신더휴', 'yskj': '양주역 중흥S-클래스', 'gtx': 'GTX-C'}   # 알림 메일에 적을 이름
+LAST = ['']   # 마지막으로 받은 화면(숫자를 못 찾았을 때 무엇이 왔는지 기록에 보이게)
 YSKJ_URL = 'https://www.s-class.co.kr/html/sub2/sub1.html'
 GTX_URL = 'https://www.kr.or.kr/sub/info.do?m=05010402'
 KST = datetime.timezone(datetime.timedelta(hours=9))
@@ -35,6 +37,7 @@ NOW = datetime.datetime.now(KST)
 
 
 def get(url, ref=None):
+    LAST[0] = ''
     rq = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9', **({'Referer': ref} if ref else {})})
     for rest in (5, 15, 0):   # 끊기면 점점 길게 쉬었다가 다시
         try:
@@ -49,7 +52,8 @@ def get(url, ref=None):
     enc = (m.group(1).decode() if isinstance(m.group(1), bytes) else m.group(1)) if m else 'utf-8'
     for e in (enc, 'utf-8', 'cp949'):
         try:
-            return raw.decode(e)
+            LAST[0] = raw.decode(e)
+            return LAST[0]
         except Exception:
             pass
     return raw.decode('utf-8', 'replace')
@@ -217,7 +221,7 @@ def main():
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
-    new, code = dict(cur), 0
+    new, bad = dict(cur), []
     for key, fn in (('dt', read_dt), ('a22', read_a22), ('gw', read_gw), ('mo', read_mo), ('pg', read_pg), ('ept', read_ept), ('a26', read_a26), ('hsf', read_hsf), ('yskj', read_yskj), ('gtx', read_gtx)):
         try:
             p, asof, *more = fn()
@@ -228,15 +232,16 @@ def main():
                 new[key]['checked'] = old.get('checked', new[key]['checked'])   # 같은 값이면 파일을 안 바꿈(쓸데없는 커밋 방지)
             print(key, 'OK', p, asof, more or '')
         except Exception as e:
-            print(key, '실패(지난 값 유지):', e)
-            code = MISS
+            print(key, '실패(지난 값 유지):', e, '| 받은 화면:' if LAST[0] else '', text(LAST[0])[:150])
+            bad.append(NAMES[key])
     if new != cur:
         json.dump(new, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         open(OUT, 'a').write('\n')
         print('바뀜')
     else:
         print('그대로')
-    return code
+    report(bad)
+    return 0 if not bad else PART if len(bad) < len(NAMES) else MISS
 
 
 if __name__ == '__main__':
