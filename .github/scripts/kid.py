@@ -122,6 +122,8 @@ def hread(b):   # 자료가 0건인 것(빈 목록)과 못 받은 것을 나눔
     return [{x.tag: (x.text or '').strip() for x in i} for i in t.iter('item')]
 
 
+TEST = os.environ.get('GITHUB_REF_NAME', 'main') != 'main'   # 시험 가지에서는 저장하지 않으므로 받은 것을 기록에 찍음(공개 자료)
+SAT = ('sat', 'sp', 'lun', 'rcv', 'park', 'eq', 'bed', 'et2')   # 심평원에서 받는 칸
 DOWN = []   # 심평원 서버가 안 받아 주는 컴퓨터면 병원마다 오래 기다리지 않게, 이어서 다섯 번 못 받으면 그날은 더 안 물어봄
 
 POOL = lambda f, L: list(concurrent.futures.ThreadPoolExecutor(4).map(f, L))   # 첫 물음을 자주 끊는 서버라 하나씩이면 30분이 걸림(2026-12-27) → 넷씩 함께
@@ -160,8 +162,6 @@ def hira(n):   # 병원 하나의 전문의 수·점심시간·주차·검사 �
     y = ykiho(n); of = lambda op: hget('MadmDtlInfoService2.8/' + op, ykiho=y); one = lambda R: R[0] if R else {}
     d, e, out = one(of('getDtlInfo2.8')), one(of('getEqpInfo2.8')), {'sat': TODAY}
     out['sp'] = doctors(y)
-    if os.environ.get('GITHUB_REF_NAME', 'main') != 'main':
-        print('DTL', n, json.dumps(d, ensure_ascii=False))
 
     for k, t in (('lun', 'lunch'), ('rcv', 'rcv')):   # [평일, 토요일] 점심시간, 접수 시간
         v = [when(d.get(t + 'Week'), k == 'lun'), when(d.get(t + 'Sat'), k == 'lun')]
@@ -185,15 +185,23 @@ PED_AT = {'더트라움소아청소년과의원': [-3303, 547, 22, 20, 0.45, 21,
 short = lambda n: re.sub(r'(?<=소아청소년과)의원$', '', n)   # 지도에 적을 이름
 
 
-def peds(rows_h, old):   # rows_h = kid.json의 h(소아청소년과를 본다고 신고한 병원 모두) → {지도 이름: 줄}
+fresh = lambda d: bool(d) and (datetime.date.fromisoformat(f'{TODAY[:4]}-{TODAY[4:6]}-{TODAY[6:]}') - datetime.date.fromisoformat(f'{d[:4]}-{d[4:6]}-{d[6:]}')).days < 7   # 심평원 자료는 천천히 바뀌고 서버가 자주 끊으므로 병원마다 7일에 한 번만 다시 물음
+
+
+def peds(rows_h, old, nop):   # nop = {소아과 전문의가 없던 병원: 물어본 날}   # rows_h = kid.json의 h(소아청소년과를 본다고 신고한 병원 모두) → {지도 이름: 줄}
     def is_ped(r):
         n = r[0].replace(' ', '')
         if r[8] or r[7]:
             return True
+        was = old.get(short(n), {})
+        if fresh(nop.get(n)) or was.get('ped') and fresh(was.get('sat')):
+            return was.get('ped')
         try:
-            return any(k == '소아청소년과' for k, _ in doctors(ykiho(n)))
+            if any(k == '소아청소년과' for k, _ in doctors(ykiho(n))):
+                nop.pop(n, None); return True
+            nop[n] = TODAY; return False
         except No as e:   # 못 물어봤으면 어제 있던 곳만 그대로
-            print(f'  {n}: {e}'); return old.get(short(n), {}).get('ped')
+            print(f'  {n}: {e}'); return was.get('ped')
     L = {short(r[0].replace(' ', '')): r for r, y in zip(rows_h, POOL(is_ped, rows_h)) if y}
     was = [n for n, v in old.items() if v.get('ped')]
     if len(L) < max(3, len(was) * .7):
@@ -212,11 +220,16 @@ def pharmacy(shops):   # 약국 [이름, 전화, x, z, 시간]. 국립중앙의�
 
 
 def hospitals(D):   # D = kid.json. 병원 창 자료 모두. 심평원만 못 받으면 그 칸은 앞 자료를 그대로 → (자료, 모두 받았는지)
-    old, ok, out = json.load(open(HOUT, encoding='utf-8'))['h'], True, {}; K = peds(D['h'], old); W = {**HOSP, **{n: r[0].replace(' ', '') for n, r in K.items()}}; PH = pharmacy(D['s'])
+    F = json.load(open(HOUT, encoding='utf-8')); old, ok, out, nop = F['h'], True, {}, F.get('np', {}); K = peds(D['h'], old, nop); W = {**HOSP, **{n: r[0].replace(' ', '') for n, r in K.items()}}; PH = pharmacy(D['s'])
     print(f'소아과 {len(K)}곳, 약국 {len(PH)}곳', flush=True)
     def ask(n):
+        if 'sp' in old.get(n, {}) and fresh(old[n].get('sat')):
+            return {k: old[n][k] for k in SAT if k in old[n]}
         try:
-            return hira(W[n])
+            v = hira(W[n])
+            if TEST:
+                print('HIRA', n, json.dumps(v, ensure_ascii=False), flush=True)
+            return v
         except No as e:
             return e
     V = detail(W); MORE = dict(zip(V, POOL(ask, V)))
@@ -227,9 +240,9 @@ def hospitals(D):   # D = kid.json. 병원 창 자료 모두. 심평원만 못 �
         more = MORE[n]
         if isinstance(more, No):
             print(f'병원 창 {n}: 심평원 {more} → 전문의 수 등은 앞 자료를 그대로 둠'); ok = False
-            more = {k: old[n][k] for k in ('sat', 'sp', 'lun', 'rcv', 'park', 'eq', 'bed', 'et2') if k in old.get(n, {})}
+            more = {k: old[n][k] for k in SAT if k in old.get(n, {})}
         out[n] = {'at': TODAY, **v, **more}
-    return out, ok
+    return out, ok, nop
 
 
 def hosp(ped, baby, bld, A={}):
@@ -472,10 +485,10 @@ if __name__ == '__main__':
                 code = MISS
     if not only or 'e' in only:
         try:   # 받은 날은 내용이 그대로여도 새로 적음(창에 '언제 확인한 자료인지' 보이므로)
-            h, ok = hospitals(D); code = code if ok else MISS
-            json.dump({'hol': holiday(), 'h': h}, open(HOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'병원 창 {len(h)}곳, 그 가운데 소아과 {sum(1 for v in h.values() if v.get("ped"))}곳')
-            if os.environ.get('GITHUB_REF_NAME', 'main') != 'main':   # 시험 가지에서는 저장하지 않으므로 기록에 찍음(공개 자료)
-                print('HOSP', json.dumps(h, ensure_ascii=False, separators=(',', ':')))
+            h, ok, nop = hospitals(D); code = code if ok else MISS
+            json.dump({'hol': holiday(), 'h': h, 'np': nop}, open(HOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'병원 창 {len(h)}곳, 그 가운데 소아과 {sum(1 for v in h.values() if v.get("ped"))}곳')
+            if TEST:   # 시험 가지에서는 저장하지 않으므로 기록에 찍음(공개 자료)
+                print('NOPED', json.dumps(nop, ensure_ascii=False)); print('HOSP', json.dumps(h, ensure_ascii=False, separators=(',', ':')))
         except No as e:
             print(f'병원 창: {e} → 앞 자료를 그대로 둠'); code = MISS
     if json.dumps(D, ensure_ascii=False) != was and '--raw' not in sys.argv:
