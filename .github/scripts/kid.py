@@ -7,7 +7,7 @@ kid.json = {at: {h·k·c·d: 언제 자료인지}, v: {a·s…: 받은 코드의
 x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가로 반, 세로 반, 돈 각, 높이, 볼 방향 th, 볼 높이 ph], 지도에 없는 건물이면 0.
 병원 건물은 kid_bld.json(지도에 지어진 상가)에서 찾음. 유치원·어린이집은 이름이 같으면 앞 자료의 자리를 그대로 씀(단지 안 건물까지 맞춰 둔 것).
 병원 = 국립중앙의료원(DATA_GO_KR_KEY), 유치원 = 유치원알리미(KINDER_KEY), 어린이집 = 어린이집정보공개포털(CHILDCARE_KEY), 학원 = 나이스(NEIS_KEY, 주소만 있어서 자리는 소상공인 상가 자료 DATA_GO_KR_KEY로 찾음). 인증키는 찍지 않음. 돌봄센터는 저절로 받을 곳이 없어 손으로 적음"""
-import collections, datetime, hashlib, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import concurrent.futures, collections, datetime, hashlib, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
 import aca, aca_fee
@@ -21,13 +21,13 @@ class No(Exception):
     pass
 
 
-def call(url, env, name, read, tries=7, wait=40, **q):
+def call(url, env, name, read, tries=7, wait=40, rest=15, **q):
     k = urllib.parse.unquote(os.environ.get(env, '')).strip(); err = ''
     if not k:
         raise No('인증키가 아직 없음')
     u = url + '?' + urllib.parse.urlencode({name: k, **q})   # 인증키가 맨 앞이어야 함(어린이집 서버는 차례가 바뀌면 '필수 값 누락'이라고 답함)
     for n in range(tries):   # 정부 서버가 잠깐씩 연결이 안 되는 때가 있어 쉬었다가 다시(모두 6분쯤)
-        time.sleep(n * 15)
+        time.sleep(n * rest)
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=wait) as r:
                 return read(r.read())
@@ -98,10 +98,10 @@ def holiday():   # 올해와 내년의 공휴일(대체공휴일 포함). '지�
         print('공휴일 달력을 못 받음:', type(e).__name__); return json.load(open(HOUT, encoding='utf-8'))['hol']
 
 
-def detail():   # 병원 하나씩 자세히: 응급실 운영(dutyEryn 1 = 함, 2 = 안 함)·응급실 전화·진료과목·요일별 진료 시간
+def detail(W):   # W = {지도 이름: 정부 자료의 이름}. 병원 하나씩 자세히: 응급실 운영(dutyEryn 1 = 함, 2 = 안 함)·응급실 전화·진료과목·요일별 진료 시간
     f = lambda v: v.zfill(4) if v and v.isdigit() else ''; out = {}
     moon = {i['hpid'] for i in call(HU + 'getBabyListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1')}
-    for lab, n in HOSP.items():
+    for lab, n in W.items():
         L = [i for i in call(HU + 'getHsptlMdcncListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), Q0='경기도', Q1='양주시', QN=n, numOfRows='20', pageNo='1') if i.get('dutyName', '').replace(' ', '') == n and i.get('dutyAddr', '').startswith('경기도 양주시')]
         if len(L) != 1:
             raise No(f'{n} 이름으로 {len(L)}곳')
@@ -115,26 +115,58 @@ HIRA = 'https://apis.data.go.kr/B551182/'   # 건강보험심사평가원(DATA_G
 EQ = [('MRI', 'MRI'), ('CT', 'CT'), ('초음파영상진단기', '초음파'), ('일반엑스선촬영장치', '엑스레이'), ('유방촬영장치', '유방촬영'), ('골밀도검사기', '골밀도'), ('혈액투석을위한인공신장기', '혈액투석')]   # [자료의 이름, 창에 적을 이름]. 여기 없는 장비는 안 적음
 
 
-def hira(n):   # 병원 하나의 전문의 수·점심시간·주차·검사 장비·병상 수. 값이 있는 것만
-    def read(b):   # 자료가 0건인 것(빈 목록)과 못 받은 것을 나눔
-        t = ET.fromstring(b); c = t.findtext('.//resultCode')
-        if c != '00':
-            raise No(f'응답 {c}')
-        return [{x.tag: (x.text or '').strip() for x in i} for i in t.iter('item')]
-    get = lambda op, **q: call(HIRA + op, 'DATA_GO_KR_KEY', 'serviceKey', read, numOfRows='100', pageNo='1', **q)
-    L = [i for i in get('hospInfoServicev2/getHospBasisList', yadmNm=n) if i.get('yadmNm', '').replace(' ', '') == n and i.get('addr', '').startswith('경기도 양주시')]
+def hread(b):   # 자료가 0건인 것(빈 목록)과 못 받은 것을 나눔
+    t = ET.fromstring(b); c = t.findtext('.//resultCode')
+    if c != '00':
+        raise No(f'응답 {c}')
+    return [{x.tag: (x.text or '').strip() for x in i} for i in t.iter('item')]
+
+
+TEST = os.environ.get('GITHUB_REF_NAME', 'main') != 'main'   # 시험 가지에서는 저장하지 않으므로 받은 것을 기록에 찍음(공개 자료)
+SAT = ('sat', 'sp', 'lun', 'rcv', 'park', 'eq', 'bed', 'et2')   # 심평원에서 받는 칸
+DOWN = []   # 심평원 서버가 안 받아 주는 컴퓨터면 병원마다 오래 기다리지 않게, 이어서 다섯 번 못 받으면 그날은 더 안 물어봄
+
+POOL = lambda f, L: list(concurrent.futures.ThreadPoolExecutor(4).map(f, L))   # 첫 물음을 자주 끊는 서버라 하나씩이면 30분이 걸림(2026-12-27) → 넷씩 함께
+
+
+def hget(op, **q):
+    if len(DOWN) > 4:
+        raise No('심평원 서버가 안 받아 줌')
+    try:
+        L = call(HIRA + op, 'DATA_GO_KR_KEY', 'serviceKey', hread, tries=5, rest=4, numOfRows='100', pageNo='1', **q)
+    except No as e:
+        DOWN.append(str(e)); raise
+    DOWN.clear(); return L
+
+
+def ykiho(n):   # 심평원의 병원 번호
+    L = [i for i in hget('hospInfoServicev2/getHospBasisList', yadmNm=n) if i.get('yadmNm', '').replace(' ', '') == n and i.get('addr', '').startswith('경기도 양주시')]
     if len(L) != 1:
         raise No(f'심평원에서 {n} 이름으로 {len(L)}곳')
-    of = lambda op: get('MadmDtlInfoService2.8/' + op, ykiho=L[0]['ykiho']); one = lambda R: R[0] if R else {}
-    d, e, out = one(of('getDtlInfo2.8')), one(of('getEqpInfo2.8')), {'sat': TODAY}
-    out['sp'] = sorted(([i['dgsbjtCdNm'], int(i['dtlSdrCnt'])] for i in of('getSpcSbjtSdrInfo2.8') if num(i.get('dtlSdrCnt'))), key=lambda r: (-r[1], r[0]))
+    return L[0]['ykiho']
 
-    def lunch(v):   # '12시30분~13시30분(목요일12시30분~13시30분)' → '1230-1330'. 요일마다 다르거나 모르는 꼴이면 안 적음
-        T = {tuple(int(x or 0) for x in m) for m in re.findall(r'(\d{1,2})시\s*(?:(\d{1,2})분)?\s*~\s*(\d{1,2})시\s*(?:(\d{1,2})분)?', v or '')}
-        return '%02d%02d-%02d%02d' % T.pop() if len(T) == 1 else ''
-    lun = [lunch(d.get('lunchWeek')), lunch(d.get('lunchSat'))]
-    if any(lun):
-        out['lun'] = lun
+
+doctors = lambda y: sorted(([i['dgsbjtCdNm'], int(i['dtlSdrCnt'])] for i in hget('MadmDtlInfoService2.8/getSpcSbjtSdrInfo2.8', ykiho=y) if num(i.get('dtlSdrCnt'))), key=lambda r: (-r[1], r[0]))
+
+
+def when(v, noon=False):   # '12시30분~13시30분(목요일12시30분~13시30분)' → '1230-1330', '오후1시~2시' → '1300-1400'. 요일마다 다르거나 모르는 꼴이면 안 적음
+    T = set(); one = r'(오전|오후|낮)?\s*(\d{1,2})\s*[시:]\s*(?:(\d{1,2})\s*분?|(반))?'
+    for a, h, m, x, b, g, n, y in re.findall(one + r'\s*(?:부터)?\s*[~\-]\s*' + one, v or ''):
+        s, e = (int(q) * 60 + (int(w) if w else 30 if z else 0) + (720 if int(q) < 12 and (c == '오후' or noon and not c and int(q) < 7) else 0) for c, q, w, z in ((a, h, m, x), (b, g, n, y)))
+        e += 720 if e <= s and not b and e < 720 else 0; T.add((s, e))
+    s, e = T.pop() if len(T) == 1 else (0, 0)
+    return f'{s // 60:02d}{s % 60:02d}-{e // 60:02d}{e % 60:02d}' if 0 < s < e <= 1440 and (not noon or 660 <= s and e <= 960) else ''
+
+
+def hira(n):   # 병원 하나의 전문의 수·점심시간·주차·검사 장비·병상 수. 값이 있는 것만
+    y = ykiho(n); of = lambda op: hget('MadmDtlInfoService2.8/' + op, ykiho=y); one = lambda R: R[0] if R else {}
+    d, e, out = one(of('getDtlInfo2.8')), one(of('getEqpInfo2.8')), {'sat': TODAY}
+    out['sp'] = doctors(y)
+
+    for k, t in (('lun', 'lunch'), ('rcv', 'rcv')):   # [평일, 토요일] 점심시간, 접수 시간
+        v = [when(d.get(t + 'Week'), k == 'lun'), when(d.get(t + 'Sat'), k == 'lun')]
+        if any(v):
+            out[k] = v
     if num(d.get('parkQty')):
         out['park'] = [num(d['parkQty']), re.sub(r'\s*,\s*', ', ', d.get('parkEtc', '')).replace(n, '병원').strip()]
     M = {i['oftCdNm']: num(i.get('oftCnt')) for i in of('getMedOftInfo2.8')}; eq = [t + (f' {M[k]}대' if t == '혈액투석' else '') for k, t in EQ if M.get(k)]
@@ -147,16 +179,74 @@ def hira(n):   # 병원 하나의 전문의 수·점심시간·주차·검사 �
     return out
 
 
-def hospitals():   # 병원 창 자료 모두. 심평원만 못 받으면 그 칸은 앞 자료를 그대로 → (자료, 모두 받았는지)
-    old, ok, out = json.load(open(HOUT, encoding='utf-8'))['h'], True, {}
-    for n, v in detail().items():
+# ----- 소아과(2026-12-27 사용자 "소아과도 모두 찾아서 표기"). 새로 문을 열거나 닫으면 저절로 더해지고 빠짐 -----
+# 소아과 = 이름에 소아·어린이가 든 곳 + 소아청소년과 전문의가 있는 곳(심평원). 그 병원 칸에 ped 1, p [x, z], b 건물(kid.json과 같은 여덟 숫자, 없으면 0), fl 층, bn 건물 이름, ph 가까운 약국 [[이름, 전화, 거리 m, [월~일·공휴일]]]을 더함
+PED_AT = {'더트라움소아청소년과의원': [-3303, 547, 22, 20, 0.45, 21, 0, 0.7], '민소아청소년과의원': [1080, 3170, 38, 14, 0.27, 21, 0, 0.7]}   # kid_bld.json에 없는 건물(공식 건물 자료로 잼): 센트럴휴티스 상가, 양주자이프라자
+short = lambda n: re.sub(r'(?<=소아청소년과)의원$', '', n)   # 지도에 적을 이름
+
+
+fresh = lambda d: bool(d) and (datetime.date.fromisoformat(f'{TODAY[:4]}-{TODAY[4:6]}-{TODAY[6:]}') - datetime.date.fromisoformat(f'{d[:4]}-{d[4:6]}-{d[6:]}')).days < 7   # 심평원 자료는 천천히 바뀌고 서버가 자주 끊으므로 병원마다 7일에 한 번만 다시 물음
+
+
+def peds(rows_h, old, nop):   # nop = {소아과 전문의가 없던 병원: 물어본 날}   # rows_h = kid.json의 h(소아청소년과를 본다고 신고한 병원 모두) → {지도 이름: 줄}
+    def is_ped(r):
+        n = r[0].replace(' ', '')
+        if r[8] or r[7]:
+            return True
+        was = old.get(short(n), {})
+        if fresh(nop.get(n)) or was.get('ped') and fresh(was.get('sat')):
+            return was.get('ped')
         try:
-            more = hira(HOSP[n])
+            if any(k == '소아청소년과' for k, _ in doctors(ykiho(n))):
+                nop.pop(n, None); return True
+            nop[n] = TODAY; return False
+        except No as e:   # 못 물어봤으면 어제 있던 곳만 그대로
+            print(f'  {n}: {e}'); return was.get('ped')
+    L = {short(r[0].replace(' ', '')): r for r, y in zip(rows_h, POOL(is_ped, rows_h)) if y}
+    was = [n for n, v in old.items() if v.get('ped')]
+    if len(L) < max(3, len(was) * .7):
+        raise No(f'소아과가 갑자기 줄어 적지 않음({len(L)}곳)')
+    return L
+
+
+def pharmacy(shops):   # 약국 [이름, 전화, x, z, 시간]. 국립중앙의료원 약국 자료가 안 열리면 상가 자료의 이름과 자리만
+    f = lambda v: v.zfill(4) if v and v.isdigit() else ''
+    try:
+        L = call('https://apis.data.go.kr/B552657/ErmctInsttInfoInqireService/getParmacyListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), tries=3, Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1')
+        L = [i for i in L if i.get('dutyAddr', '').startswith('경기도 양주시') and i.get('wgs84Lat') and i.get('wgs84Lon')]
+        return [[i['dutyName'], aca.tel(i.get('dutyTel1', '')), *place(*map(float, (addr().get(way(i['dutyAddr'])) or (i['wgs84Lat'], i['wgs84Lon'])))), [f'{s}-{e}' if s and e and s != e else '' for s, e in ((f(i.get(f'dutyTime{k}s', '')), f(i.get(f'dutyTime{k}c', ''))) for k in range(1, 9))]] for i in L]
+    except No as e:
+        print('약국 시간:', e, '→ 이름과 자리만'); return [[n, '', x, z, []] for n, k, x, z in shops if k == 'p']
+
+
+def hospitals(D):   # D = kid.json. 병원 창 자료 모두. 심평원만 못 받으면 그 칸은 앞 자료를 그대로 → (자료, 모두 받았는지)
+    F = json.load(open(HOUT, encoding='utf-8')); old, ok, out, nop = F['h'], True, {}, F.get('np', {}); K = peds(D['h'], old, nop); W = {**HOSP, **{n: r[0].replace(' ', '') for n, r in K.items()}}; PH = pharmacy(D['s'])
+    print(f'소아과 {len(K)}곳, 약국 {len(PH)}곳', flush=True)
+    def ask(n):
+        if 'sp' in old.get(n, {}) and fresh(old[n].get('sat')):
+            return {k: old[n][k] for k in SAT if k in old[n]}
+        try:
+            v = hira(W[n])
+            if TEST:
+                print('HIRA', n, json.dumps(v, ensure_ascii=False), flush=True)
+            return v
         except No as e:
-            print(f'병원 창 {n}: 심평원 {e} → 전문의 수 등은 앞 자료를 그대로 둠'); ok = False
-            more = {k: old[n][k] for k in ('sat', 'sp', 'lun', 'park', 'eq', 'bed', 'et2') if k in old.get(n, {})}
+            return e
+    V = detail(W); MORE = dict(zip(V, POOL(ask, V)))
+    for n, v in V.items():
+        if n in K:
+            r = K[n]; b = r[4] or PED_AT.get(W[n], 0); x, z = (b[0], b[1]) if W[n] in PED_AT else r[2:4]; u, bn = aca.room(r[5].split(' ', 2)[2] if len(r[5].split(' ', 2)) > 2 else ''); fl = aca.floor(u, bn, b[5] if b else 0)
+            m = re.match(r'(?:\S+동[.,]\s*)?(\S.*?)\s*(\d{1,2})층', bn)   # '덕정동.두리테크 4층 403호'처럼 건물 이름 칸에 층까지 적힌 곳
+            if m:
+                bn, fl = m.group(1), fl or int(m.group(2))
+                v['addr'] = re.sub(r' \((\S+동), \(\1[.,]\s*(.+)\)\)$', r', \2 (\1)', v['addr'])
+            v.update(ped=1, p=[x, z], b=b, fl=fl if isinstance(fl, list) else [fl] if fl else [], bn=bn, ph=[[q[0], q[1], round(math.dist((x, z), q[2:4])), q[4]] for q in sorted(PH, key=lambda q: math.dist((x, z), q[2:4]))[:3] if math.dist((x, z), q[2:4]) <= 500])
+        more = MORE[n]
+        if isinstance(more, No):
+            print(f'병원 창 {n}: 심평원 {more} → 전문의 수 등은 앞 자료를 그대로 둠'); ok = False
+            more = {k: old[n][k] for k in SAT if k in old.get(n, {})}
         out[n] = {'at': TODAY, **v, **more}
-    return out, ok
+    return out, ok, nop
 
 
 def hosp(ped, baby, bld, A={}):
@@ -378,12 +468,6 @@ if __name__ == '__main__':
         sys.exit()
     load = lambda p, d: json.load(open(p, encoding='utf-8')) if os.path.exists(p) else d
     D = load(OUT, {'at': {}, 'h': [], 'k': [], 'c': [], 'd': [], 'a': [], 's': []}); D.setdefault('s', []); bld = load(BLD, []); was = json.dumps(D, ensure_ascii=False); only = [a for a in sys.argv[1:] + os.environ.get('ONLY', '').split() if len(a) == 1]; code = 0
-    if not only or 'e' in only:
-        try:   # 받은 날은 내용이 그대로여도 새로 적음(창에 '언제 확인한 자료인지' 보이므로)
-            h, ok = hospitals(); code = code if ok else MISS
-            json.dump({'hol': holiday(), 'h': h}, open(HOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'병원 창 {len(HOSP)}곳')
-        except No as e:
-            print(f'병원 창: {e} → 앞 자료를 그대로 둠'); code = MISS
     for k, f, name in (('h', hospital, '병원'), ('k', kinder, '유치원'), ('c', daycare, '어린이집'), ('a', academy, '학원'), ('s', life, '생활 가게')):
         if only and k not in only:
             continue
@@ -403,6 +487,14 @@ if __name__ == '__main__':
             print(f'{name}: {e} → 앞 자료를 그대로 둠')
             if k != 'c' or D['at'].get('c') != '20250725':   # 어린이집은 운영 인증키 승인을 기다리는 중 → 한 번 받은 뒤부터 셈
                 code = MISS
+    if not only or 'e' in only:
+        try:   # 받은 날은 내용이 그대로여도 새로 적음(창에 '언제 확인한 자료인지' 보이므로)
+            h, ok, nop = hospitals(D); code = code if ok else MISS
+            json.dump({'hol': holiday(), 'h': h, 'np': nop}, open(HOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'병원 창 {len(h)}곳, 그 가운데 소아과 {sum(1 for v in h.values() if v.get("ped"))}곳')
+            if TEST:   # 시험 가지에서는 저장하지 않으므로 기록에 찍음(공개 자료)
+                print('NOPED', json.dumps(nop, ensure_ascii=False)); print('HOSP', json.dumps(h, ensure_ascii=False, separators=(',', ':')))
+        except No as e:
+            print(f'병원 창: {e} → 앞 자료를 그대로 둠'); code = MISS
     if json.dumps(D, ensure_ascii=False) != was and '--raw' not in sys.argv:
         json.dump(D, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('적음')
     sys.exit(code)
