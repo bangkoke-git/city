@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
+"""단지 기본 정보와 초등학교 통학구역 받아 오기 (날마다 한 번, GitHub Actions) → okjeong/info.json
 {지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장. K-apt에 없는 주차 대수·세대수·사용승인일도 건축물대장으로), n 세대수, rent 1=임대 단지(매매 신고가 있으면 뺌), pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
-- 이번 주에 이미 다 받았으면(week) 바로 끝냄. 통학구역 파일(35MB)은 새 파일이 나왔거나(zid) 지도에 새 이름이 생겼을 때만 받음. push나 손으로 돌리면(--full) 주와 상관없이 받음
+- 오늘 이미 다 받았으면(day) 바로 끝냄. 통학구역 파일(35MB)은 새 파일이 나왔거나(zid) 지도에 새 이름이 생겼을 때만 받음. push나 손으로 돌리면(--full) 날짜와 상관없이 받음
 - 자료에 없는 값은 칸을 아예 안 만듦(화면에서 빠짐). 받다가 실패하면 지난 값을 그대로 둠
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import concurrent.futures as cf, datetime, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
+import concurrent.futures as cf, datetime, hashlib, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
 from steady import MISS
@@ -221,9 +221,9 @@ def main():
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {'names': {}}
-    week = '%d-%02d' % fee.NOW.isocalendar()[:2]
-    if '--full' not in sys.argv and cur.get('week') == week:
-        print('이번 주에 이미 받음')
+    day = fee.NOW.strftime('%Y%m%d')
+    if '--full' not in sys.argv and cur.get('day') == day:
+        print('오늘 이미 받음')
         return
     want = json.load(open(os.path.join(fee.HERE, 'fee_map.json'), encoding='utf-8'))
     key = lambda t: re.sub(r'\s+', '', t)
@@ -305,7 +305,7 @@ def main():
             if n in NEAR:
                 v['sc'], v['pick'] = [NEAR[n]], 1
     mid = {k: v for k, v in json.load(open(os.path.join(fee.HERE, 'mid_map.json'), encoding='utf-8')).items() if k != '_'}   # 중학군: 배정 초등학교로 지원할 수 있는 중학교를 찾음(지도의 단지 창·학교 창, page.py)
-    head = {'zone': date, 'zid': zid, 'week': cur.get('week', '') if miss else week, 'mid': mid}   # 하나라도 못 받았으면 이번 주 다음 차례에 다시
+    head = {'zone': date, 'zid': zid, 'day': cur.get('day', '') if miss else day, 'v': cur.get('v', '') if lost else hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:8], 'mid': mid}   # 하나라도 못 받았으면 다음 차례에 다시. v = 받는 코드의 지문: 받는 법을 고쳐서 달라진 값을 '바뀐 점수'로 세지 않게(score_log.js)
     new = {**head, 'names': {n: v for n, v in new.items() if v}}
     print(json.dumps(new, ensure_ascii=False))
     print('채워진 칸', {k: sum(k in v for v in got.values()) for k in ('n', 'pk', 'heat', 'tel', 'fac', 'bc')}, '/', len(got), '단지')
@@ -313,7 +313,7 @@ def main():
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write(json.dumps(head, ensure_ascii=False)[:-1] + ', "names": {\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new['names'].items()) + '\n}}\n')
         print('바뀜', len(new['names']), '곳')
-    return MISS if lost or sum(c in got for c in set(code.values())) < len(set(code.values())) / 2 else 0   # 몇 곳만 빠진 것은 흔한 일이라 이번 주 다음 차례에
+    return MISS if lost or sum(c in got for c in set(code.values())) < len(set(code.values())) / 2 else 0   # 몇 곳만 빠진 것은 흔한 일이라 다음 차례에
 
 
 if __name__ == '__main__':

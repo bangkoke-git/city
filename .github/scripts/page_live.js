@@ -7,17 +7,17 @@
   const APT = /*@APT*/[]/*@APT_E*/;
   /* 등수마다 지도에서 열 칸. 새 등수가 생겼는데 여기 없으면 기본 정보 칸 */
   const TAB = { deal: 'price', top: 'price', worth: 'price', fee: 'fee', kid: 'pop', age: 'pop' };
-  const make = fetch => {
+  const make = (fetch, facts) => {   // facts = 지난번 지도의 역·버스(score_log.js가 달라진 점수를 셀 때만 줌)
     const FAKE = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined : FAKE, set: () => true, apply: () => FAKE, construct: () => FAKE });
     const none = () => {}, key = t => t.replace(/\s+/g, '').toLowerCase();
-    const window = { __stn: /*@STN*/{}/*@STN_E*/, __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: none };
+    const window = { __facts: facts, __stn: /*@STN*/{}/*@STN_E*/, __apt: { list: APT, find: t => APT.find(a => a[1] === key(t) || key(a[0]) === key(t)) || null }, __aptTab: none };
     ((window, document, fetch, addEventListener, dispatchEvent, requestAnimationFrame, matchMedia, localStorage, location) => {
 /*@CODE*/
     })(window, FAKE, fetch, none, none, none, FAKE, FAKE, FAKE);
     /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), fut 2032년 거주 점수(짓는 중인 곳도, 없으면 null), kid 나이대별 점수} */
     const one = async name => {
       const [R, A, K, B] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all(), window.__live.next()]), F = B[name], G = F && F.s != null && window.__live.place(B, name), q = A[name], p = q && q.s != null && window.__live.place(A, name);
-      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, n: q.I.filter(i => i.p != null).length, place: p ? p.tag : '', say: [p && window.__live.feel(p, q.town), window.__live.MAXN(q)].filter(Boolean).join('. ') } : null, fut: F && F.s != null ? { s: F.s, why: window.__live.whyF(A, name, F), year: window.__live.FY, place: G ? G.tag : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, n: q.I.filter(i => i.p != null).length, place: p ? p.tag : '', say: [p && window.__live.feel(p, q.town), window.__live.MAXN(q), window.__live.moveS(name)].filter(Boolean).join('. ') } : null, fut: F && F.s != null ? { s: F.s, why: [window.__live.whyF(A, name, F), window.__live.moveS(name, 1)].filter(Boolean).join('. '), year: window.__live.FY, place: G ? G.tag : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
     return { one, live: window.__live, all: () => window.__live.all(), next: () => window.__live.next(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rank: window.__rank, sch: window.__sch, find: window.__find };
   };
