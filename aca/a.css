@@ -34,3 +34,10 @@ section>.li li:first-child a,.bd .li li:first-child a{border-top:0}
 .md [aria-pressed=true]{background:#fff;color:#5a32c8;box-shadow:0 1px 5px rgba(60,30,140,.25)}
 #ls .so{margin:0 0 6px}
 .bd .at{display:none}
+h2 small{display:inline;margin-left:6px;font-size:14px;font-weight:700;color:#1e6b30}
+/* 수강료 일부만: 셋째 줄부터 흐려지고, 단추가 그 위에 이어짐 */
+.fd{position:relative}
+.fd::after{content:"";position:absolute;left:0;right:0;bottom:0;height:52px;background:linear-gradient(rgba(255,255,255,.35),#fff 88%);pointer-events:none}
+.fd+.go{margin-top:0}
+.go .b{flex-wrap:wrap;text-align:center}
+.go .b small{flex:1 0 100%;margin:0;color:#fff;font-size:12.5px;font-weight:400;line-height:1.4}

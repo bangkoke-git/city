@@ -92,8 +92,9 @@ day = lambda at: f'{int(at[4:6])}월 {int(at[6:])}일'
 src = lambda D: f'<footer>출처: 경기도교육청 학원 정보(나이스), <time>{day(D.at)}</time> 자료예요. 여기에 수강료가 없는 학원은 경기도교육청이 석 달마다 올리는 학원 정보 파일({ymd(D.fa)} 기준)로 채웠어요. 수강료는 학원이 교육청에 신고한 금액이라 실제와 다를 수 있으니 학원에 꼭 확인해 주세요. 태권도·수영처럼 체육시설로 등록된 곳은 이 자료에 없어요.</footer>'
 go = lambda h, tel='': f'<p class="go"><a class="b" href="../../okjeong/#{h}" data-c="지도로 보기">3D 지도로 보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>' + (f'\n<p class="go"><a class="b v" href="tel:{tel}" data-c="전화 걸기">📞 {tel}</a></p>' if tel else '')
 fig = lambda f, alt, cap='': f'<figure><img src="{f}" width="1200" height="630" alt="{esc(alt)}"><figcaption>{cap or "3D 지도에서 찍은 그림이에요. 실제 모습과 조금 다를 수 있어요."}</figcaption></figure>'
+mapto = lambda q, tab='ac': f"../../okjeong/#aca={q['slug']}" + (f"&amp;at={q['p'][0]},{q['p'][1]},20" if q['p'][0] is not None else '') + f'&amp;tab={tab}'   # 지도에서 그 학원 창이 열리는 주소(af = 수강료를 펼친 채로)
 tags = lambda q: f'<span class="k{" z" if q["s"] == "z" else ""}">{sub(q)}</span>' + (f'<span class="k l">{lv(q)}</span>' if q['lv'] else '')
-item = lambda q, up='../', b='': f'<li data-k="{q["s"]}"' + (f' data-b="{esc(b)}" data-f="{q["fl"][0]}"' if b else '') + f'><a href="{up}{q["slug"]}/" data-c="학원 고르기"><b>{esc(q["n"])}</b><small>{" · ".join(t for t in ("·".join(floor(v) for v in q["fl"] if v), sub(q), lv(q)) if t)}</small>' + (f'<small class="f">수강료 {fee(q["f"])}</small>' if q['f'] else '') + (f'<small class="at">{esc(b)}</small>' if b else '') + '</a></li>'
+item = lambda q, up='../', b='', to='': f'<li data-k="{q["s"]}"' + (f' data-b="{esc(b)}" data-f="{q["fl"][0]}"' if b else '') + f'><a href="{to or up + q["slug"] + "/"}" data-c="{"지도에서 학원 보기" if to else "학원 고르기"}"><b>{esc(q["n"])}</b><small>{" · ".join(t for t in ("·".join(floor(v) for v in q["fl"] if v), sub(q), lv(q)) if t)}</small>' + (f'<small class="f">수강료 {fee(q["f"])}</small>' if q['f'] else '') + (f'<small class="at">{esc(b)}</small>' if b else '') + '</a></li>'
 
 
 def blds(L):   # 지도의 blds()와 같게: 건물은 이름이 아니라 자리로 나누고, 이름이 같으면 주소를 붙임
@@ -130,8 +131,8 @@ def area_page(t, D, APT, far, shell):
 <div class="ch" role="group" aria-label="과목 고르기"><button type="button" data-s="" data-c="과목 / 전체" aria-pressed="true">전체<small>{len(L)}</small></button>{''.join(f'<button type="button" data-s="{k}" data-c="과목 / {n}" aria-pressed="false">{n}<small>{c}</small></button>' for k, n, c in K)}</div>
 <p>여러 과목을 가르치는 곳은 과목마다 세고, 전체에서는 한 번만 셌어요.</p></section>
 <section id="ls"><h2 id="hd" role="status">전체 학원 {len(L)}곳</h2>
-<p class="so">수강료가 등록된 곳을 먼저, 가나다순으로 보여 드려요.</p>
-<ul class="li">{chr(10).join(item(q, '../', T[q['at']]) for q in sorted(L, key=lambda q: (not q['f'], q['n'])))}</ul></section>
+<p class="so">학원을 누르면 3D 지도에서 자세히 볼 수 있어요. 수강료가 등록된 곳이 먼저, 가나다순이에요.</p>
+<ul class="li">{chr(10).join(item(q, '../', T[q['at']], mapto(q)) for q in sorted(L, key=lambda q: (not q['f'], q['n'])))}</ul></section>
 <section><h2>가까운 아파트</h2>
 {apts(t['x'], t['z'], APT, 6, far)}
 <p>거리는 상가 한가운데에서 곧게 잰 값이라 실제 걷는 길은 더 멀어요.</p></section>
@@ -175,11 +176,11 @@ def aca_page(q, D, APT, SCH, far, shell):
 '''
     if q['f']:
         tb = lambda F: '<table class="fe"><tbody>' + ''.join(f'<tr><th scope="row">{esc(n)}</th><td>{won(v)}</td></tr>' for n, v in F) + '</tbody></table>'
-        F, cut = q['f'], len(q['f']) if len(q['f']) < 14 else 10
-        body += f'<section><h2>수강료 {len(F)}가지</h2>\n{tb(F[:cut])}' + (f'\n<details class="bd"><summary data-c="수강료 더 보기"><span>나머지 수강료 보기</span><b>{len(F) - cut}가지</b></summary>\n{tb(F[cut:])}</details>' if F[cut:] else '') + f"\n<p>{feesrc(q, D)}</p></section>\n"
+        F = q['f']; more = len(F) > 2   # 세 개부터는 두 줄만 또렷이, 셋째 줄은 흐리게. 모두 보는 곳은 지도의 학원 창(2026-12-27 사용자 "일부만 있고 상세히 봐야 다 나온다는 모양, 항상 지도로")
+        body += f'<section><h2>수강료 <small>{fee(F)}</small></h2>\n<div{" class=\"fd\"" if more else ""}>{tb(F[:3])}</div>\n' + (f'<p class="go"><a class="b" href="{mapto(q, "af")}" data-c="수강료 상세보기">수강료 {len(F)}개 모두 보기<small>3D 지도에서 학원 위치와 함께 보여 드려요</small></a></p>' if more else f'<p class="go"><a class="b" href="{mapto(q)}" data-c="지도로 보기">3D 지도에서 위치 보기</a></p>') + f"\n<p>{feesrc(q, D)}</p></section>\n"
     S = sorted((o for o in D.L if here and o['at'] == q['at'] and o is not q), key=up)
     if S:
-        body += f"<section><h2>{esc(p[3] or '같은 건물')}의 다른 학원 {len(S)}곳</h2>\n<ul class=\"li\">" + '\n'.join(item(o) for o in S) + '</ul></section>\n'
+        body += f"<section><h2>{esc(p[3] or '같은 건물')}의 다른 학원 {len(S)}곳</h2>\n<ul class=\"li\">" + '\n'.join(item(o, to=mapto(o)) for o in S) + '</ul></section>\n'
     if here:
         body += f"<section><h2>가까운 아파트</h2>\n{apts(p[0], p[1], APT, 4, far)}</section>\n"
         sc = sorted((math.hypot(s[1] - p[0], s[2] - p[1]), s[0]) for s in SCH)[:3]
@@ -202,10 +203,11 @@ def hub(D, shell):
 <h1>양주 학원 {n}곳 모아보기</h1>
 <p class="w">옥정·회천·덕정·고읍·삼숭동의 학원을 상가별로 모았어요.</p>
 <p class="cn">{''.join(f'<span class="k{" z" if k == "z" else ""}">{t} {c}곳</span>' for k, t, c in K)}</p>
+<p class="go"><a class="b" href="../okjeong/" data-c="지도로 보기">3D 지도로 보기</a></p>
 <section><h2>학원이 모인 상가 {len(D.T)}곳</h2>
 {cards(D, '')}</section>
-<section><h2>그 밖의 동네 학원</h2>
-''' + ''.join(f'<details class="bd"><summary data-c="동네 펼치기"><span>{g or "자리를 찾지 못한 곳"}</span><b>{len(L)}곳</b></summary>\n<ul class="li">' + '\n'.join(item(q, '') for q in sorted(L, key=lambda q: q['n'])) + '</ul></details>\n' for g, L in R.items() if L) + f'</section>\n</main>\n{src(D)}'
+<section><h2>학원 이름으로 찾기</h2>
+''' + ''.join(f'<details class="bd"><summary data-c="동네 펼치기"><span>{g or "자리를 찾지 못한 곳"}</span><b>{len(L)}곳</b></summary>\n<ul class="li">' + '\n'.join(item(q, '') for q in sorted(L, key=lambda q: q['n'])) + '</ul></details>\n' for g, L in [(t['n'], t['L']) for t in D.T] + [(g + (' 그 밖의 곳' if g else ''), L) for g, L in R.items()] if L) + f'</section>\n</main>\n{src(D)}'
     return shell(f'양주 학원 {n}곳 | 옥정·회천·덕정·고읍 과목별 모아보기', f"양주 옥정신도시, 회천신도시, 덕정, 고읍, 삼숭동 학원 {n}곳을 상가별, 과목별로 모았어요. " + ', '.join(f'{t} {c}곳' for k, t, c in K if k != 'z') + '.', f'{BASE}aca/', f"aca/img/{photo(D.T[0]['k'])}.jpg", '양주 학원 3D', body)
 
 
