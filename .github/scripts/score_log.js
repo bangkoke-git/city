@@ -15,9 +15,9 @@ const ymd = t => new Date(t + 324e5).toISOString().slice(0, 10).replace(/-/g, ''
   try { git('cat-file', '-e', S.ref + '^{commit}'); } catch { git('fetch', '-q', '--depth=1', 'origin', S.ref); }
   const was = f => git('show', `${S.ref}:${f}`), NEW = f => JSON.parse(read('okjeong/' + f)), OLD = {};
   for (const f of ['kid.json', 'info.json', 'fee.json', 'pop.json']) {
-    const o = JSON.parse(was('okjeong/' + f)), q = NEW(f), v = (d, k) => f === 'kid.json' ? (d.v || {})[k] : d.v;
-    if (f === 'kid.json') { for (const k of ['h', 'k', 'c', 'd', 'a', 's']) if (v(o, k) !== v(q, k)) { o[k] = q[k]; console.log('받는 법이 바뀌어 이번은 세지 않음: kid', k); } }
-    OLD[f] = f === 'info.json' && v(o) !== v(q) ? (console.log('받는 법이 바뀌어 이번은 세지 않음: info'), q) : o;
+    const o = JSON.parse(was('okjeong/' + f)), q = NEW(f), v = (d, k) => f === 'kid.json' ? (d.v || {})[k] : d.v, other = (a, b) => a && b && a !== b;   // 지문이 아직 없던 자료(2026-12-27 전)는 받는 법이 같았으므로 셈
+    if (f === 'kid.json') { for (const k of ['h', 'k', 'c', 'd', 'a', 's']) if (other(v(o, k), v(q, k))) { o[k] = q[k]; console.log('받는 법이 바뀌어 이번은 세지 않음: kid', k); } }
+    OLD[f] = f === 'info.json' && other(v(o), v(q)) ? (console.log('받는 법이 바뀌어 이번은 세지 않음: info'), q) : o;
   }
   /* 지난번 지도에 적혀 있던 역과 버스 노선 */
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'live')), real = Date.now, get = pick => async f => ({ ok: true, json: async () => JSON.parse(JSON.stringify(pick(f))) }); let facts;
