@@ -54,6 +54,16 @@
       const q = N.vs(await M.rank.calc.fee(), name, -1); if (!q) return false; const [w, s] = N.vsHead(q);
       E.innerHTML = `<a class="nwL" href="${url('fee')}" data-c="관리비 견주기 상세보기"><span><b>💰 관리비가 ${w}${q.word ? '보다' : '과'} ${s}</b><small>${+q.m.slice(4)}월 우리 아파트 ${q.me}만 원, ${q.sort === 'same' ? `${q.reg} 전용 ${q.size}㎡ 평균` : `${q.reg} 평균`} ${q.av}만 원</small></span>${MORE}</a>`; return true;
     });
+    /* 입주 전이거나 실제 자료가 아직 없는 아파트의 예상 관리비와 인구(2026-12-28 사용자). 셈은 지도의 near/block.html est 그대로, 실제 자료가 나오면 두 줄이 저절로 사라짐 */
+    const est = N.est, EST = '<i class="esI">예상</i> ';
+    fill('esF', async (E, name, url) => {
+      const e = await est(name); if (!e || !e.fee) return false; const q = e.fee.size[e.fee.first];
+      E.innerHTML = `<a class="nwL" href="${url('fee')}" data-c="예상 관리비 상세보기"><span><b>💰 ${e.inn ? '관리비는 얼마쯤 나올까요?' : '입주하면 관리비는 얼마일까요?'}</b><small>${EST}전용 ${q.s}㎡ 한 달 평균 약 ${q.avg}만 원, ${q.top + 1}월은 약 ${q.m[q.top]}만 원</small></span>${MORE}</a>`; return true;
+    });
+    fill('esP', async (E, name, url) => {
+      const e = await est(name); if (!e || !e.pop) return false; const n = v => v.toLocaleString('ko-KR');
+      E.innerHTML = `<a class="nwL" href="${url('pop')}" data-c="예상 인구 상세보기"><span><b>👨‍👩‍👧 입주가 끝나면 몇 명이 살까요?</b><small>${EST}약 ${n(e.pop.p)}명, 0~9세 아이 약 ${n(e.pop.kid)}명</small></span>${MORE}</a>`; return true;
+    });
     fill('nwN', async (E, name, url) => {
       const [S, D, C] = await Promise.all([N.soon(name), N.dong(name).catch(() => null), M.sch.careOf(name).catch(() => null)]), R = []; if (C) R.push(['🤝 돌봄센터', C.in.length ? `단지 안에 있어요 (${esc(C.in[0].t)})` : C.plan ? `단지 안에 생길 예정${C.plan.at ? ` (${esc(C.plan.at)})` : ''}` : `${esc(C.near[0].c.s)} ${C.near[0].t} ${C.far(C.near[0].d)}`, '돌봄센터 상세보기', 'info']); if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
       E.querySelector('div').innerHTML = R.map(r => `<a class="nwL" href="${url(r[3] || 'near')}" data-c="${r[2]}"><span><b>${r[0]}</b><small>${r[1]}</small></span>${MORE}</a>`).join(''); return true;

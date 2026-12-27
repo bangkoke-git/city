@@ -281,7 +281,7 @@ def page(p, L, I, F, P, D, A, AC):
 '''
     body += f'<section id="lv" data-n="{esc(name)}" data-s="{slug}"{" hidden" if pre else ""}><h2>등수와 점수</h2><p class="lvW">점수를 계산하고 있어요…</p></section>\n'   # 채우는 것은 live.js. 점수가 없는 단지는 칸이 사라짐. 거주 점수와 '이런 분께'는 첫 화면(#tp)에(2026-12-25 사용자)
     if R:
-        body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="ftM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="nwV" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
+        body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="ftM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="nwV" data-n="{esc(name)}" data-s="{slug}"></div>') + f'<div class="ftM" id="esF" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="esP" data-n="{esc(name)}" data-s="{slug}"></div>' + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
     body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 이번 달 칸과 함께 live.js가 채움. 자료가 없으면 칸이 사라짐
     if acn:   # 지도의 아파트 창 '학원' 칸을 짧게(2026-12-27). 누르면 지도에서 그 과목이 펼쳐진 목록이 열림
         top = max(c for _, _, c in acs)
@@ -291,7 +291,7 @@ def page(p, L, I, F, P, D, A, AC):
             body += f'<p class="go"><a class="b v" href="../../aca/{t["k"]}/" data-c="학원 상가 보기">📚 {esc(t["n"])} 학원 {len(t["L"])}곳 모아보기</a></p>'
         body += '</section>\n'
     if pre:
-        body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
+        body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 실제 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T and V is None:
         body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
     body += deals(T, D, k) + presale(V, D, name, slug, bool(T))
