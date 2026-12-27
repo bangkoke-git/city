@@ -1,7 +1,8 @@
 """학원 창(sims/aca/block.html)의 자료 okjeong/aca.json. kid.py가 나이스에서 학원을 받을 때 함께 만듦(인증키를 따로 쓰지 않음).
-학원 이름·자리는 kid.json의 a와 똑같음(거주 점수와 곳 수가 어긋나지 않게). kid.json은 그대로 두고 자세한 것만 여기에.
+학원 이름은 kid.json의 a와 똑같고 자리도 같음. 단지 상가(aca_spot.json)만 다름: 도로명주소가 단지 전체라 단지 한가운데(아파트 동)를 가리키던 것을 상가 건물 자리로 바꿈.
+kid.json은 건물 상자(보러 가는 자리)만 함께 바꾸고 거리 셈에 쓰는 x, z는 그대로 둠(거주 점수가 안 바뀌게).
 aca.json = {at: 받은 날,
-  p 자리: [[x, z, 건물(kid.json과 같은 여덟 숫자, 없으면 0), 건물 이름, 주소]],
+  p 자리: [[x, z, 건물(kid.json과 같은 여덟 숫자, 없으면 0), 건물 이름, 주소, 상가 자리가 어림이면 1]],
   b 본사에서 확인한 이름: [[학원 이름을 찾는 글, 과목, 대상, 근거, 주소, 확인한 날]](aca_brand.json 그대로),
   a 학원: [[이름, 자리 번호, 과목, 과목을 어디서 알았는지, 대상, 층·호, [[과정, 원]], 정원, 연 해, 대표 전화, 층(지하 -1, 모르면 0)]]}
 과목 = m 수학 e 영어·외국어 k 국어·논술 x 과학·사회 u 음악 a 미술 d 무용·댄스 o 그 밖. 여러 과목이면 붙여 씀, 모르면 ''(추측하지 않음).
@@ -9,6 +10,7 @@ aca.json = {at: 받은 날,
 import collections, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__)); BRAND = os.path.join(HERE, 'aca_brand.json')
+SPOT = os.path.join(HERE, 'aca_spot.json')   # 단지 상가 자리: [주소, 상가 건물 여덟 숫자, 어림이면 1, 건물 이름(등록 주소에 없을 때), 근거]. 새 단지 상가는 한 줄 더하기
 STUDY = [('m', r'수학|매쓰|매스|math|(?<!독)수리(?!에|부|점)|연산|플레이팩토|영수'),
          ('e', r'영어|잉글리[쉬시]|잉글루|잉글리시|english|영수|IGSE|링키|셀레나|알파벳|파닉스|phonics|reading|grammar|회화|EIE|키즈엔리딩|토셀|외국어|(?<!국)어학원|일본어|중국어'),
          ('k', r'(?<![외중])국어|(?<!수리)(?<!수리 )논술|국영수|독서(?!실)|문해|글쓰기|리터러시|독해|독서토론|정독'), ('x', r'과학|물리|화학|역사|한국사|사회탐구|사탐|과탐')]
@@ -46,7 +48,7 @@ def subject(r, B):
 level = lambda t: ''.join(k for k, p in LV if re.search(p, t))
 
 
-BLD = r'(?:프라자|플라자|타워|빌딩|스퀘어|시티|투|CENTER656|아파트|오피스텔|노블랜드|메트로포레|레이크스카이|레이크파크|[Ⅰ-Ⅹ\d])'
+BLD = r'(?:프라자|플라자|타워|빌딩|스퀘어|시티|투|CENTER656|아파트|오피스텔|노블랜드|메트로포레|레이크스카이|레이크파크|타운|[Ⅰ-Ⅹ]|\d(?!\d))'
 
 
 def room(t):   # ', 스카이타워 702호(스카이타워) (옥정동)' → ('702호', '스카이타워'). 아파트 집 주소(동·호)는 건물 이름만
@@ -77,21 +79,29 @@ def tel(t):   # 대표 전화만. 휴대폰 번호(개인)는 넣지 않음
     d = re.sub(r'\D', '', t); return '' if not 8 <= len(d) <= 12 or re.match(r'01[016789]', d) else re.sub(r'^(02|0\d\d\d(?=\d{8}$)|0\d\d)?(\d{3,4})(\d{4})$', lambda m: '-'.join(q for q in m.groups() if q), d)
 
 
+home = lambda t: re.search(r'\d+동 \d+호', t) and not re.search('상가|근린', t)   # 아파트 집(동·호)에 등록한 교습소는 상가로 옮기지 않음
+
+
 def build(R, K, at):   # R = 나이스 줄, K = kid.json의 a(지도 안의 교과·예체능 학원)
     B = json.load(open(BRAND, encoding='utf-8')); by = {}
     for r in R:
         if s(r, 'REG_STTUS_NM') == '개원':
             by.setdefault(r['ACA_NM'], r)
-    P, at_, A, nm = [], {}, [], collections.defaultdict(collections.Counter)
+    P, at_, A, nm = [], {}, [], collections.defaultdict(collections.Counter); SP = {q[0]: q[1:] for q in json.load(open(SPOT, encoding='utf-8'))}
     for k in K:
         r = by.get(k[0])
         if not r:
             continue
-        addr = re.sub(r'^경기도 양주시\s*', '', s(r, 'FA_RDNMA')); key = (k[2], k[3]) if k[2] is not None else addr
+        addr = re.sub(r'^경기도 양주시\s*', '', s(r, 'FA_RDNMA')); x, z, box, sp = k[2], k[3], k[4], SP.get(addr)
+        if sp and not home(s(r, 'FA_RDNDA')):
+            box = k[4] = sp[0]; x, z = map(round, box[:2])
+        else:
+            sp = None
+        key = (x, z) if x is not None else addr
         if key not in at_:
-            at_[key] = len(P); P.append([k[2], k[3], k[4], '', addr])
-        i = at_[key]; u, b = room(s(r, 'FA_RDNDA')); f = floor(u, b, k[4][5] if k[4] else 0); nm[i][b] += bool(b); g, how, lv = subject(r, B)
+            at_[key] = len(P); P.append([x, z, box, sp[2] if sp else '', addr] + [1] * bool(sp and sp[1]))
+        i = at_[key]; u, b = room(s(r, 'FA_RDNDA')); u = u[len(sp[2]):].strip() if sp and sp[2] and u.startswith(sp[2]) else u; f = floor(u, b, 0 if sp else k[4][5] if k[4] else 0); nm[i][b] += bool(b); g, how, lv = subject(r, B)
         A.append([k[0], i, g, how, lv, u, fees(s(r, 'PSNBY_THCC_CNTNT')), int(r.get('TOFOR_SMTOT') or 0), int(s(r, 'ESTBL_YMD')[:4] or 0), tel(s(r, 'FA_TELNO')), f])
     for i, c in nm.items():
-        P[i][3] = next((n for n, v in c.most_common(1) if v), '')
+        P[i][3] = next((n for n, v in c.most_common(1) if v), P[i][3])
     return {'at': at, 'p': P, 'b': B, 'a': sorted(A, key=lambda r: r[0])}
