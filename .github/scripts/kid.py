@@ -236,6 +236,10 @@ def hospitals(D):   # D = kid.json. 병원 창 자료 모두. 심평원만 못 �
     for n, v in V.items():
         if n in K:
             r = K[n]; b = r[4] or PED_AT.get(W[n], 0); x, z = (b[0], b[1]) if W[n] in PED_AT else r[2:4]; u, bn = aca.room(r[5].split(' ', 2)[2] if len(r[5].split(' ', 2)) > 2 else ''); fl = aca.floor(u, bn, b[5] if b else 0)
+            m = re.match(r'(?:\S+동[.,]\s*)?(\S.*?)\s*(\d{1,2})층', bn)   # '덕정동.두리테크 4층 403호'처럼 건물 이름 칸에 층까지 적힌 곳
+            if m:
+                bn, fl = m.group(1), fl or int(m.group(2))
+                v['addr'] = re.sub(r' \((\S+동), \(\1[.,]\s*(.+)\)\)$', r', \2 (\1)', v['addr'])
             v.update(ped=1, p=[x, z], b=b, fl=fl if isinstance(fl, list) else [fl] if fl else [], bn=bn, ph=[[q[0], q[1], round(math.dist((x, z), q[2:4])), q[4]] for q in sorted(PH, key=lambda q: math.dist((x, z), q[2:4]))[:3] if math.dist((x, z), q[2:4]) <= 500])
         more = MORE[n]
         if isinstance(more, No):
