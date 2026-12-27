@@ -21,4 +21,3 @@ jobs:
       - run: python3 .github/scripts/_mv.py
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-      - run: rm -f okjeong/now.json; python3 .github/scripts/now.py; echo "rc $?"; cat okjeong/now.json
