@@ -4,7 +4,7 @@ on:
     - cron: '13 19 * * *'   # 한국 시간 날마다 04:13(2026-12-27 사용자: 점수에 쓰는 자료는 매일 새벽 최신으로). 한 번 못 받아도 앞 자료를 그대로 두고 다음 날 다시
   push:
     branches: [main]
-    paths: ['.github/scripts/kid.py', '.github/scripts/kid_bld.json', '.github/scripts/aca.py', '.github/scripts/aca_brand.json', '.github/workflows/kid.yml']
+    paths: ['.github/scripts/kid.py', '.github/scripts/kid_bld.json', '.github/scripts/aca.py', '.github/scripts/aca_brand.json', '.github/scripts/aca_fee.py', '.github/scripts/aca_spot.json', '.github/scripts/now.py', '.github/workflows/kid.yml']
   workflow_dispatch:
     inputs:
       try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
+      - run: pip install -q openpyxl==3.1.5   # 학원 수강료 분기 파일(aca_fee.py)이 엑셀
+        continue-on-error: true
       - id: run   # 10일 넘게 계속 못 받을 때만 실패로 끝남
         run: python3 .github/scripts/steady.py kid 10 45 python3 .github/scripts/kid.py
         env:   # 인증키는 모두 GitHub 비밀값에만 있음
@@ -31,7 +33,7 @@ jobs:
           CHILDCARE_KEY: ${{ secrets.CHILDCARE_KEY }}
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
-        run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json .github/miss
+        run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json .github/scripts/aca_fee.json .github/miss
       - name: 며칠째 못 받아 알림
         if: steps.run.outputs.alert
         run: |

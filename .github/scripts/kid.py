@@ -10,7 +10,7 @@ x, z = 지도 화면 m(자리를 모르면 null). 건물 = [가운데 x, z, 가�
 import collections, datetime, hashlib, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
-import aca
+import aca, aca_fee
 from steady import MISS
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../okjeong/kid.json'); BLD = os.path.join(HERE, 'kid_bld.json')
 PED = re.compile('소아|아동|어린이|키즈'); TODAY = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime('%Y%m%d')
@@ -331,7 +331,12 @@ def academy(old, bld):
     A = addr()
     if not A:
         raise No('상가 자리를 못 받음')
-    L = neis(); K = acad(L, A, bld); ACA['d'] = aca.build(L, K, TODAY)   # 같은 줄에서 학원 창 자료도(과목·수강료·층, okjeong/aca.json)
+    L = neis(); K = acad(L, A, bld)
+    try:   # 수강료의 빠진 곳을 채우는 분기 파일: 새 파일이 올라온 날만 내려받음
+        aca_fee.update()
+    except Exception as e:
+        ACA['fee'] = 1; print(f'수강료 파일: {type(e).__name__} {e} → 앞 자료를 그대로 둠')
+    ACA['d'] = aca.build(L, K, TODAY)   # 같은 줄에서 학원 창 자료도(과목·수강료·층, okjeong/aca.json)
     return K, TODAY
 
 
@@ -392,6 +397,8 @@ if __name__ == '__main__':
             if k == 'a' and '--raw' not in sys.argv:   # 학원 이름과 자리는 kid.json과 늘 같음. 받은 날이 창에 보이므로 그대로여도 새로 적음
                 json.dump(ACA['d'], open('okjeong/aca.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
             print(f'{name} {len(L)}곳')
+            if ACA.pop('fee', 0):
+                code = MISS
         except No as e:
             print(f'{name}: {e} → 앞 자료를 그대로 둠')
             if k != 'c' or D['at'].get('c') != '20250725':   # 어린이집은 운영 인증키 승인을 기다리는 중 → 한 번 받은 뒤부터 셈
