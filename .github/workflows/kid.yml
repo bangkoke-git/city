@@ -1,7 +1,7 @@
 name: 아이와 살기 자료 받아 오기
 on:
   schedule:
-    - cron: '13 19 * * 0,3'   # 한국 시간 월·목 04:13. 한 번 못 받아도 앞 자료를 그대로 두고 다음에 다시
+    - cron: '13 19 * * *'   # 한국 시간 날마다 04:13(2026-12-27 사용자: 점수에 쓰는 자료는 매일 새벽 최신으로). 한 번 못 받아도 앞 자료를 그대로 두고 다음 날 다시
   push:
     branches: [main]
     paths: ['.github/scripts/kid.py', '.github/scripts/kid_bld.json', '.github/workflows/kid.yml']
