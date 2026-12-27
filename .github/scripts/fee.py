@@ -13,7 +13,7 @@
 """
 import concurrent.futures as cf, datetime, http.client, json, os, re, sys, threading, time, urllib.parse
 
-from steady import MISS
+from steady import MISS, report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = 'okjeong/fee.json'
@@ -401,9 +401,11 @@ def main():
                 common(v)
         return code, why
     codes = sorted({w[0] for w in want.values()}, key=lambda c: (not odd(got.get(c) or {}), (got.get(c) or {}).get('ym', '')))   # 평형이 빈 단지 먼저, 그다음 오래된 것부터
+    skip = set()   # 이번에 못 물어본 단지
     with cf.ThreadPoolExecutor(2) as ex:
         for code, why in ex.map(one, [] if only else codes):
             print(code, why, got.get(code), flush=True)
+            skip |= {code} if why == '다음 차례에' else set()
     for v in got.values():
         tidy(v)
     past(got, end)   # 이번 달이 아직 안 나온 단지는 위에서 오류(코드 04)가 나므로 그 수와 상관없이 받음
@@ -418,6 +420,9 @@ def main():
         print('바뀜', len(new), '단지')
     else:
         print('그대로')
+    if not only:   # 아직 공개 기한 전인 달을 못 물어본 것은 빠진 것으로 안 침
+        late = {c for c in down if (got.get(c) or {}).get('ym', '') < due()}
+        report(*([n for n, w in want.items() if w[0] in s] for s in (late, skip)))
     return MISS if len(down) >= 6 else 0   # 받다가 멈췄으면 나머지는 새 컴퓨터에서
 
 
