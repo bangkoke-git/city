@@ -8,7 +8,7 @@
 - 자료에 없는 값은 칸을 아예 안 만듦(화면에서 빠짐). 받다가 실패하면 지난 값을 그대로 둠
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import concurrent.futures as cf, datetime, hashlib, http.cookiejar, io, json, math, os, re, sys, urllib.parse, urllib.request, zipfile
+import concurrent.futures as cf, datetime, hashlib, http.cookiejar, io, json, math, os, random, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
 from steady import MISS
@@ -244,8 +244,10 @@ def main():
     code = {key(n): w[0] for n, w in want.items()}
     got, miss, lost = {}, 0, False
     if up:
-        with cf.ThreadPoolExecutor(2) as ex:   # 셋이 함께 물으면 오류 코드 04가 자주 남(2026-12-27에 120곳 가운데 21곳, fee.py와 같음)
-            jobs = {c: ex.submit(kapt, c) for c in sorted(set(code.values()))}
+        line = sorted(set(code.values()))
+        random.shuffle(line)   # 뒤쪽 스무 곳쯤은 오류 코드 04로 빠지는 날이 있어(2026-12-27), 날마다 같은 단지가 빠지지 않게 차례를 섞음. 둘씩만 물으면 15분을 넘김
+        with cf.ThreadPoolExecutor(3) as ex:
+            jobs = {c: ex.submit(kapt, c) for c in line}
         for c, j in jobs.items():
             try:
                 got[c], ok = j.result()
@@ -258,7 +260,7 @@ def main():
         print('정부 서버에 연결 안 됨 → 기본 정보는 지난 값 유지')
     lots, have = {key(k): v for k, v in BOOK.items()}, {key(n) for n in want if 'bc' in old.get(key(n), {})}   # 건축물대장은 안 바뀌므로 건폐율이 없는 단지만
     todo = {**{c: None for k, c in code.items() if got.get(c) and k not in have}, **{k: v for k, v in lots.items() if k not in code and 'bc' not in old.get(k, {})}} if up else {}
-    with cf.ThreadPoolExecutor(2) as ex:
+    with cf.ThreadPoolExecutor(3) as ex:
         for c, j in {c: ex.submit(book, *(w or WHERE[c])) for c, w in todo.items()}.items():
             try:
                 r = j.result()
