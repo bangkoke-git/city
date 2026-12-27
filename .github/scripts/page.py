@@ -235,6 +235,26 @@ def academies(p, A):   # 걸어갈 거리(직선 500m) 안의 학원 → (모두
     return len(L), [(k, t, c) for k, t in KIND for c in [sum(k in s for s in L)] if c]
 
 
+def types(name, slug):   # 타입별 세대수와 '타입 색으로 보기'·'커뮤니티 보기'(2026-12-27). 자료 okjeong/types.json은 지도를 게시할 때 함께 옴(sims/ty/ty_make.py), 없는 단지는 칸이 안 생김
+    try:
+        d = load('okjeong/types.json').get(name)
+    except FileNotFoundError:
+        d = None
+    if not d:
+        return ''
+    G = {}
+    for a, c, m, u, g, _ in d['types'].values():
+        G.setdefault(g, []).append((a, c, m, u))
+    b = '\n<section><h2>타입별 세대수</h2>'
+    for g, L in G.items():
+        s = sum(m for _, _, m, _ in L)
+        b += f'\n<p class="tyG"><b>{esc(g)}</b> {n(s)}{L[0][3]}</p>\n<ul class="ty">' + ''.join(f'<li><i style="background:{c}"></i><b>{esc(a)}</b> {n(m)}{u}</li>' for a, c, m, u in L) + '</ul>'
+    b += f'\n<p class="go"><a class="b v" href="../../okjeong/#apt={slug}&amp;tab=type" data-c="타입 색으로 보기">🎨 어느 호가 무슨 타입인지 색으로 보기</a>'
+    if d.get('comm'):
+        b += f'<a class="b v" href="../../okjeong/#apt={slug}&amp;tab=comm" data-c="커뮤니티 보기">🏊 커뮤니티를 3D로 보기</a>'
+    return b + '</p></section>'
+
+
 def page(p, L, I, F, P, D, A, AC):
     name, slug, k = p['name'], p['slug'], key(p['name'])
     R, T, V = facts(p, I, F, P), D['names'].get(k), D['pre'].get(k)
@@ -275,6 +295,7 @@ def page(p, L, I, F, P, D, A, AC):
     body += deals(T, D) + presale(V, D, name, slug, bool(T))
     if len(ty) > 1:
         body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
+    body += types(name, slug)
     if p['alias']:
         body += f'\n<p class="n">이렇게도 불러요: {esc(", ".join(p["alias"]))}</p>'
     if near:
