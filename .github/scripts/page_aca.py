@@ -78,6 +78,7 @@ def shots(D):
     J = {f"aca/{t['k']}": {'b': [round(t['x']), round(t['z']), round(t['w']), round(t['l']), 0, 30, 0, 0.8], 'k': 0.95, 't': t['n'], 'c': '#6741d9', 's': 1} for t in D.T}
     for p in {q['at']: q['p'] for q in D.L if q['p'][0] is not None and q['p'][2]}.values():
         J['aca/' + pid(p)] = {'b': p[2], 'k': 1.5, 't': p[3] or p[4]}
+    J['aca/all'] = {'n': len(D.L), 'L': [[t['k'], t['n']] for t in D.T]}   # 전체 목록의 대표 사진. 학원 수가 바뀐 날만 다시 만듦(need)
     return J
 
 
@@ -88,6 +89,7 @@ def photo(k):
 
 ymd = lambda at: f'{at[:4]}년 {int(at[4:6])}월 {int(at[6:])}일'
 feesrc = lambda q, D: '학원이 교육청에 신고한 금액이에요. 출처는 ' + (f'경기도교육청 학원 정보 파일({ymd(D.fa)} 기준)이라, 그 뒤에 바뀐 금액은 다를 수 있어요. ' if q['ff'] else f'나이스 학원 정보({ymd(D.at)} 자료)예요. ') + '실제 금액은 학원에 확인해 주세요.'
+need = lambda D, want: {k: v for k, v in shots(D).items() if k in want or (photo('all') != f'all.{len(D.L)}' if k == 'aca/all' else not photo(k[4:]))}
 day = lambda at: f'{int(at[4:6])}월 {int(at[6:])}일'
 src = lambda D: f'<footer>출처: 경기도교육청 학원 정보(나이스), <time>{day(D.at)}</time> 자료예요. 여기에 수강료가 없는 학원은 경기도교육청이 석 달마다 올리는 학원 정보 파일({ymd(D.fa)} 기준)로 채웠어요. 수강료는 학원이 교육청에 신고한 금액이라 실제와 다를 수 있으니 학원에 꼭 확인해 주세요. 태권도·수영처럼 체육시설로 등록된 곳은 이 자료에 없어요.</footer>'
 go = lambda h, tel='': f'<p class="go"><a class="b" href="../../okjeong/#{h}" data-c="지도로 보기">3D 지도로 보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>' + (f'\n<p class="go"><a class="b v" href="tel:{tel}" data-c="전화 걸기">📞 {tel}</a></p>' if tel else '')
@@ -208,7 +210,7 @@ def hub(D, shell):
 {cards(D, '')}</section>
 <section><h2>학원 이름으로 찾기</h2>
 ''' + ''.join(f'<details class="bd"><summary data-c="동네 펼치기"><span>{g or "자리를 찾지 못한 곳"}</span><b>{len(L)}곳</b></summary>\n<ul class="li">' + '\n'.join(item(q, '') for q in sorted(L, key=lambda q: q['n'])) + '</ul></details>\n' for g, L in [(t['n'], t['L']) for t in D.T] + [(g + (' 그 밖의 곳' if g else ''), L) for g, L in R.items()] if L) + f'</section>\n</main>\n{src(D)}'
-    return shell(f'양주 학원 {n}곳 | 옥정·회천·덕정·고읍 과목별 모아보기', f"양주 옥정신도시, 회천신도시, 덕정, 고읍, 삼숭동 학원 {n}곳을 상가별, 과목별로 모았어요. " + ', '.join(f'{t} {c}곳' for k, t, c in K if k != 'z') + '.', f'{BASE}aca/', f"aca/img/{photo(D.T[0]['k'])}.jpg", '양주 학원 3D', body)
+    return shell(f'양주 학원 {n}곳 | 옥정·회천·덕정·고읍 과목별 모아보기', f"양주 옥정신도시, 회천신도시, 덕정, 고읍, 삼숭동 학원 {n}곳을 상가별, 과목별로 모았어요. " + ', '.join(f'{t} {c}곳' for k, t, c in K if k != 'z') + '.', f'{BASE}aca/', f"aca/img/{photo('all') or photo(D.T[0]['k'])}.jpg", '양주 학원이 모인 상가들을 3D 지도에서 내려다본 모습', body)
 
 
 def gone(old, k, shell):
