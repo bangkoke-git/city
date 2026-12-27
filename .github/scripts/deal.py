@@ -11,7 +11,9 @@
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
   rank {이름표: [건수, 최고가, 보통 거래가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
     건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 최근 1년(계약일) 안에서 평형마다 한 건
-    보통 거래가 [[전용, 공급, 가운데 값 만 원, 건수], …] 최근 1년 매매에서 직거래를 빼고, 화면에 같은 'N평형'으로 보이는 면적끼리 모아서(전용·공급은 그 가운데 거래가 가장 많은 면적)
+    보통 거래가 [[전용, 공급, 가운데 값 만 원, 건수, 1이면 모든 층으로 셈(1~3층도 들어감, 아니면 안 적음)], …] 최근 1년 매매에서 직거래와 1~3층을 빼고(2026-12-27 사용자: 저층은 값이 낮아 시세를 흐림), 화면에 같은 'N평형'으로 보이는 면적끼리 모아서(전용·공급은 그 가운데 거래가 가장 많은 면적)
+      층이 낮은 단지(LOWTOP)와, 1~3층을 빼면 LEAST건이 안 되는 평형은 모든 층으로
+    rank의 넷째 칸 = 1이면 층이 낮은 단지(없으면 안 적음). 시세 그래프의 선(sims/deal/block.html)과 내게 맞는 아파트(sims/home/block.html)도 이 기준을 씀
   pre {이름표: [[전용면적㎡, [[만 원, 계약일, 층, 1이면 직거래, 1이면 입주권(없으면 안 적음)], …]], …]} 분양권 2년 치 모두(새것부터). 입주 전 단지는 거래가 없어도 빈 목록으로 적음('거래 없음'을 보여 주려고).
     다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 모든 칸이 같은 줄은 하나로
@@ -24,6 +26,7 @@ from steady import MISS
 
 OUT, ALL = 'okjeong/deal.json', 'okjeong/deal_all.json'
 MONTHS, KEEP = 24, 3
+LOWF, LEAST, LOWTOP = 3, 3, 7   # 보통 거래가에서 뺄 층(이 층까지), 빼고 남아야 할 건수, 2년 동안 거래된 가장 높은 층이 이보다 높지 않으면 층이 낮은 단지로 봄
 AREA = ('옥정동', '덕계동', '회정동', '율정동', '회암동', '고암동', '덕정동')   # '안 이은 거래' 기록에 보여 줄 법정동
 
 
@@ -160,12 +163,15 @@ def ranking(rs, base, to, sup, hide):
         if kind == 0 and d > ago(12) and not row[3]:
             b = to[a]
             big = sup.get(b, 0)
-            mid[round((big if b < big < b * 1.9 else b * 1.31) / 3.3058)].append((b, row[0]))   # rank/block.html의 py(sup())와 같은 셈
-    usual = []
+            mid[round((big if b < big < b * 1.9 else b * 1.31) / 3.3058)].append((b, row[0], row[2]))   # rank/block.html의 py(sup())와 같은 셈
+    usual, flat = [], max((r[3][3 if r[1] == 2 else 2] for r in rs), default=0) <= LOWTOP
     for _, v in sorted(mid.items()):
+        up = v if flat else [x for x in v if x[2] > LOWF]
+        every = len(up) < LEAST or flat
+        every, v = every and any(x[2] <= LOWF for x in v), v if every else up
         b = collections.Counter(x[0] for x in v).most_common(1)[0][0]
-        usual.append([round(b, 2), sup.get(b, 0), round(statistics.median(x[1] for x in v)), len(v)])
-    return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top], usual]
+        usual.append([round(b, 2), sup.get(b, 0), round(statistics.median(x[1] for x in v)), len(v), *([1] if every else [])])
+    return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top], usual, *([1] if flat else [])]
 
 
 def presale():
