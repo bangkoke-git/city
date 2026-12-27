@@ -148,9 +148,11 @@ def facts(p, I, F, P):
     return R
 
 
-def deals(T, D):
+def deals(T, D, name=''):
     if not T:
         return ''
+    # '1년 보통'(2026-12-28): 지도의 순위·시세 칸과 같은 보통 거래가(deal.json rank의 셋째 칸). 지도(rank/block.html LEAST)처럼 3건이 안 되면 안 적음
+    U = {q[0]: q for q in ((D.get('rank') or {}).get(name) or [0, 0, []])[2] if q[3] >= 3}
 
     def cell(r, w=0):
         if r is None:
@@ -163,13 +165,13 @@ def deals(T, D):
         return f'<td><b>{v}</b>%s<small>{day(r[1 + w])}</small></td>' % (tag if tag is not None else '@@')
     rows = ''
     for t in T:
-        rows += f'<tr><th scope="row">{size(t)}</th>' + cell(t[2]).replace('@@', '<i>직거래</i>') + cell(t[3]).replace('@@', '<i>갱신</i>') + cell(t[4], 1) + '</tr>'
+        rows += f'<tr><th scope="row">{size(t)}</th>' + cell(t[2]).replace('@@', '<i>직거래</i>').replace('</td>', f'<small class="u">1년 보통 <b>{won(U[t[0]][2])}</b><br>{U[t[0]][3]}건</small></td>' if t[0] in U and t[2] else '</td>') + cell(t[3]).replace('@@', '<i>갱신</i>') + cell(t[4], 1) + '</tr>'
     sold = any(t[2] is None or t[2] for t in T)
     tips = [('' if sold else '이 단지는 매매 신고가 없어요. 임대 아파트라면 사고팔 수 없고, 임대료도 주변 시세와 다를 수 있어요. '),
             ('<b>직거래</b>는 부동산을 거치지 않은 거래라 시세보다 쌀 수 있어요. ' if '직거래' in rows else ''), ('<b>갱신</b>은 살던 사람이 다시 맺은 계약이에요. ' if '갱신' in rows else '')]
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
-<p>평형마다 가장 최근에 신고된 거래 한 건씩이에요. 월세는 보증금 / 한 달 월세예요. {''.join(tips)}</p>
+<p>평형마다 가장 최근에 신고된 거래 한 건씩이에요. 월세는 보증금 / 한 달 월세예요. {''.join(tips)}{'<b>1년 보통</b>은 최근 1년 동안 거래된 값을 순서대로 세웠을 때 한가운데 값이에요(1~3층과 직거래는 빼고 셌어요). 순위에는 이 값을 써요. ' if 'class="u"' in rows else ''}</p>
 <p><time>{int(D['at'][4:6])}월 {int(D['at'][6:])}일</time>에 확인 · 출처 <a href="https://rt.molit.go.kr" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템</a></p></section>'''
 
 
@@ -292,7 +294,7 @@ def page(p, L, I, F, P, D, A, AC):
         body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T and V is None:
         body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
-    body += deals(T, D) + presale(V, D, name, slug, bool(T))
+    body += deals(T, D, k) + presale(V, D, name, slug, bool(T))
     if len(ty) > 1:
         body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
     body += types(name, slug)
