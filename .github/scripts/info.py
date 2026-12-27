@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """단지 기본 정보와 초등학교 통학구역 받아 오기 (한 주에 한 번, GitHub Actions) → okjeong/info.json
-{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장. K-apt에 없는 주차 대수·세대수·사용승인일도 건축물대장으로), n 세대수, pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
+{지도 이름표: {pk 주차 대수, ev [지상, 지하] 전기차 충전기, cc CCTV, el 승강기, heat 난방, use 사용승인일, bld 시공사, bus 버스 정류장까지 걸어서, tel 관리사무소 전화, fac [주민 시설, …], bc 건폐율(%, 건축물대장. K-apt에 없는 주차 대수·세대수·사용승인일도 건축물대장으로), n 세대수, rent 1=임대 단지(매매 신고가 있으면 뺌), pn 예정 세대수(입주 전, n이 생기면 사라짐), pm 예정 세대수에 덧붙일 말, st [가까운 역, 직선 km(, 아직 안 열린 역이면 개통 예정 해)], st2 [그때 지금 탈 수 있는 가장 가까운 역, 직선 km], sc [초등학교, …], near 1=통학구역 경계 옆, pick 1=통학구역 자료에 없어 가까운 학교를 적음}}
 - 기본 정보: 국토교통부 공동주택 기본 정보(K-apt). 단지코드는 fee_map.json, 인증키는 fee.py와 같음
 - 통학구역: 한국교육시설안전원 초등학교통학구역(SHP, 해마다 3월·9월). 단지 자리는 지도(okjeong/index.html)의 바로가기 표에서 읽으므로 새 단지도 저절로 붙음
 - 예정 세대수: plan_map.json. LH 단지는 더주택 화면의 숫자를 먼저 씀. K-apt에 그 단지가 올라오면 단지코드를 fee_map.json에 저절로 적음(기본 정보·관리비·시세가 그때부터 저절로 붙음)
@@ -65,6 +65,7 @@ def kapt(code):
     if not n:
         return v, ok
     v['n'] = n
+    v['rent'] = int(str(b.get('codeSaleNm') or '').strip() == '임대')   # 분양 형태(분양·임대·혼합). 두 점수의 순위에 '임대'라고 적음. 0은 main()이 지움
     pk = int(num(d.get('kaptdPcnt')) + num(d.get('kaptdPcntu')))   # 지상 + 지하. 두 칸을 바꿔 적은 단지가 있어 합만 씀
     if 0.3 <= pk / n <= 4:
         v['pk'] = pk
@@ -272,10 +273,16 @@ def main():
         print('통학구역 못 받음(지난 값 유지)', type(e).__name__)
         zs, date, zid = None, cur.get('zone', ''), cur.get('zid', '')
         miss, lost = miss + 1, True
+    try:
+        sold = {key(k) for k, r in json.load(open('okjeong/deal.json', encoding='utf-8'))['rank'].items() if r[0][0][2]}   # 1년 동안 매매 신고가 있던 단지
+    except Exception:
+        sold = set()
     for n, v in new.items():
         o = old.get(key(n), {})
         g = got.get(code.get(key(n), key(n)))
         v.update({**{k: x for k, x in o.items() if k not in PLACE and k not in PLAN}, **(g or {})})   # 이번에 빠진 칸은 지난 값
+        if not v.get('rent') or key(n) in sold:   # 분양으로 바뀐 단지는 K-apt가 늦게 고칠 수 있어 매매 신고가 있으면 임대가 아님
+            v.pop('rent', None)
         p = plans.get(key(n), {})
         if p.get('n') and not v.get('n'):
             v['pn'] = p['n']

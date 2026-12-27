@@ -17,7 +17,7 @@
     /* 한 단지 → {rank 등수, live 거주 점수(없으면 null), fut 2031년 거주 점수(짓는 중인 곳도, 없으면 null), kid 나이대별 점수} */
     const one = async name => {
       const [R, A, K, B] = await Promise.all([window.__rank.badges(name), window.__live.all(), window.__kid.all(), window.__live.next()]), F = B[name], G = F && F.s != null && window.__live.place(B, name), q = A[name], p = q && q.s != null && window.__live.place(A, name);
-      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, n: q.I.filter(i => i.p != null).length, place: p ? p.tag : '', say: `${p ? window.__live.feel(p, q.town) + '. ' : ''}${window.__live.MAXN(q)}` } : null, fut: F && F.s != null ? { s: F.s, why: window.__live.whyF(A, name, F), year: window.__live.FY, place: G ? G.tag : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
+      return { rank: R.map(r => ({ t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { s: q.s, n: q.I.filter(i => i.p != null).length, place: p ? p.tag : '', say: [p && window.__live.feel(p, q.town), window.__live.MAXN(q)].filter(Boolean).join('. ') } : null, fut: F && F.s != null ? { s: F.s, why: window.__live.whyF(A, name, F), year: window.__live.FY, place: G ? G.tag : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
     return { one, all: () => window.__live.all(), next: () => window.__live.next(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rank: window.__rank, sch: window.__sch, find: window.__find };
   };
