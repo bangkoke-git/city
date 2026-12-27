@@ -93,6 +93,7 @@ def photo(slug):
 
 
 DUP = ' class="dup"'   # '이번 달' 세 칸이 채워지면 숨김(같은 숫자를 두 번 안 보이게). 검색 엔진과 칸을 못 채운 때를 위해 글은 남겨 둠
+DIM = ' class="z"'
 FACN = {'노인정': '경로당', '보육시설': '어린이집', '문고': '작은 도서관', '어린이놀이터': '놀이터', '커뮤니티공간': '커뮤니티 공간', '자전거보관소': '자전거 보관소', '주민공동시설': '주민 공동 시설'}   # 지도 단지 창(sims/fee/block.html)과 같게
 
 
@@ -204,14 +205,23 @@ def shell(title, desc, url, img, alt, body, ld=''):
 '''
 
 
-def page(p, L, I, F, P, D):
+KIND = [('m', '수학'), ('e', '영어·외국어'), ('k', '국어·논술'), ('x', '과학·사회'), ('u', '음악'), ('a', '미술'), ('d', '무용·댄스'), ('o', '기타 예체능'), ('z', '과목 미표시')]   # 지도의 aca/block.html과 같게
+
+
+def academies(p, A):   # 걸어갈 거리(직선 500m) 안의 학원 → (모두 몇 곳, [(글자, 과목, 몇 곳)]). 지도의 아파트 창 '학원' 칸과 같은 셈
+    L = [a[2] or 'z' for a in A['a'] if A['p'][a[1]][0] is not None and math.hypot(A['p'][a[1]][0] - p['x'], A['p'][a[1]][1] - p['z']) <= 500]
+    return len(L), [(k, t, c) for k, t in KIND for c in [sum(k in s for s in L)] if c]
+
+
+def page(p, L, I, F, P, D, A):
     name, slug, k = p['name'], p['slug'], key(p['name'])
     R, T = facts(p, I, F, P), D['names'].get(k)
     pre = (p['site'] or name in PRE) and not I.get(k, {}).get('use')
     where = f"양주시 {p['dong']}" if p['dong'] else '양주시 ' + p['area']
     stage = '분양 예정' if p['plan'] else '입주 전' if pre else ''
+    acn, acs = academies(p, A)
     bits = [v if t == '세대수' else f'{t} {v}' for t, v, _ in R if t in ('세대수', '배정 초등학교', '가까운 초등학교', '입주 시작')]
-    desc = f"{where} {name}" + (f" ({stage})" if stage else '') + (': ' + ' · '.join(bits) if bits else '') + '. 3D 지도로 단지와 둘레를 둘러보세요.'
+    desc = f"{where} {name}" + (f" ({stage})" if stage else '') + (': ' + ' · '.join(bits) if bits else '') + (f'. 걸어갈 수 있는 학원 {acn}곳' if acn else '') + '. 3D 지도로 단지와 둘레를 둘러보세요.'
     img = photo(slug)
     near = sorted((q for q in L if q is not p and photo(q['slug'])), key=lambda q: math.hypot(q['x'] - p['x'], q['z'] - p['z']))[:4]
     ty = (F.get(k) or {}).get('ty') or []
@@ -229,6 +239,9 @@ def page(p, L, I, F, P, D):
     if R:
         body += '<section><h2>기본 정보</h2>\n' + ('' if pre else f'<div class="nwM" id="nwM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="ftM" data-n="{esc(name)}" data-s="{slug}"></div><div class="ftM" id="nwV" data-n="{esc(name)}" data-s="{slug}"></div>') + '<dl>' + ''.join(f'<div{DUP if t in ("관리비", "사는 사람") else ""}><dt>{t}</dt><dd>{esc(v)}{f"<small>{esc(s)}</small>" if s else ""}</dd></div>' for t, v, s in R) + '</dl></section>\n'
     body += f'<section id="nwN" data-n="{esc(name)}" data-s="{slug}"><h2>동네</h2><div></div></section>\n'   # 이번 달 칸과 함께 live.js가 채움. 자료가 없으면 칸이 사라짐
+    if acn:   # 지도의 아파트 창 '학원' 칸을 짧게(2026-12-27). 누르면 지도에서 그 과목이 펼쳐진 목록이 열림
+        top = max(c for _, _, c in acs)
+        body += f'<section><h2>걸어갈 수 있는 학원 {acn}곳</h2>\n<ul class="ac">' + ''.join(f'<li{DIM if k == "z" else ""}><a href="../../okjeong/#apt={slug}&amp;tab=aca&amp;sub={k}" data-c="학원 / {t}"><span>{t}</span><i><u style="width:{round(c / top * 100)}%"></u></i><b>{c}곳</b></a></li>' for k, t, c in acs) + '</ul>\n<p>직선 500m 안, 걸어서 10분쯤이에요. 과목을 누르면 지도에서 가까운 순서로 볼 수 있어요. 여러 과목을 가르치는 곳은 과목마다 셌어요.</p></section>\n'
     if pre:
         body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T:
@@ -240,7 +253,7 @@ def page(p, L, I, F, P, D):
         body += f'\n<p class="n">이렇게도 불러요: {esc(", ".join(p["alias"]))}</p>'
     if near:
         body += '\n<section><h2>가까운 단지</h2>\n<ul class="near">' + ''.join(f'<li><a href="../{q["slug"]}/" data-c="가까운 단지 고르기"><img src="../img/{photo(q["slug"])}.s.jpg" width="480" height="252" loading="lazy" alt="">{esc(q["name"])}</a></li>' for q in near) + '</ul></section>'
-    body += '\n</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 학구도의 공개 자료예요. 중요한 결정은 원래 자료에서 한 번 더 확인해 주세요.</footer>'
+    body += '\n</main>\n<footer>숫자는 K-apt, 국토교통부, 행정안전부, 경기도교육청, 학구도의 공개 자료예요. 중요한 결정은 원래 자료에서 한 번 더 확인해 주세요.</footer>'
     ld = {'@context': 'https://schema.org', '@type': 'ApartmentComplex', 'name': name, 'url': f'{BASE}apt/{slug}/', 'image': f'{BASE}apt/img/{img}.jpg', 'address': {'@type': 'PostalAddress', 'addressCountry': 'KR', 'addressRegion': '경기도', 'addressLocality': '양주시', **({'streetAddress': p['dong']} if p['dong'] else {})}}
     if p['alias']:
         ld['alternateName'] = p['alias']
@@ -289,13 +302,14 @@ def main():
         return
     get = lambda f: load(f'okjeong/{f}.json')
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
+    A = get('aca')
     I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
     no = [p['name'] for p in L if not photo(p['slug'])]
     if no:
         print('사진이 없어 이번에 뺀 곳:', no)
     L = [p for p in L if photo(p['slug'])]
     save(f'{OUT}/live.js', live())
-    new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D))}
+    new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D, A))}
     top = save(f'{OUT}/index.html', listing(L, I, F))
     old = dict(re.findall(r'<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>', open('sitemap.xml', encoding='utf-8').read())) if os.path.exists('sitemap.xml') else {}
     today, rows = NOW.strftime('%Y-%m-%d'), []

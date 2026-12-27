@@ -103,6 +103,12 @@ const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/l
   /* 정남향·유치원 순위(2026-12-25): 비율과 차례 */
   { let was = 101; for (const r of await M.rank.rank('south', { all: 1 })) { const v = of(N, r.name), p = v[0] / v[1] * 100; if (Math.abs(parseFloat(r.v) - p) > .051 || p > was + .051 || v[2].length > v[4] || (v[2].length === v[4]) !== (v[0] === v[1])) bad.push([r.name, '정남향', r.v]); was = p; }
     const G = J('kinder').k, s = r => r[5].reduce((x, y) => x + y, 0); for (const [k, f] of [['kroom', r => s(r) / r[4] * 100], ['kmany', s], ['kcls', r => (s(r) - r[5][4]) / (r[10][7] - r[10][8])], ['ktch', r => s(r) / r[10][3]]]) for (const q of await M.rank.rank(k, { all: 1 })) { const r = G.find(r => r[0] === q.name); if (Math.abs(parseFloat(q.v.replace(',', '')) - f(r)) > .051) bad.push([q.name, k, q.v]); } }
+  /* 걸어갈 수 있는 학원(2026-12-27): 페이지에 적힌 과목마다 몇 곳을 aca.json에서 따로 세어 견줌. 전체는 한 번씩만 */
+  let ac = 0; { const D = JSON.parse(fs.readFileSync('okjeong/aca.json', 'utf8')), T = { m: '수학', e: '영어·외국어', k: '국어·논술', x: '과학·사회', u: '음악', a: '미술', d: '무용·댄스', o: '기타 예체능', z: '과목 미표시' };
+    for (const a of APT) { const g = `apt/${a[1]}/index.html`; if (!fs.existsSync(g)) continue; const h = fs.readFileSync(g, 'utf8'), all = /걸어갈 수 있는 학원 (\d+)곳<\/h2>/.exec(h), got = Object.fromEntries([...h.matchAll(/data-c="학원 \/ ([^"]+)">.*?<b>(\d+)곳<\/b>/g)].map(m => [m[1], +m[2]])), want = {}; let n = 0;
+      for (const r of D.a) { const p = D.p[r[1]]; if (p[0] == null || Math.sqrt((p[0] - a[2]) ** 2 + (p[1] - a[3]) ** 2) > 500) continue; n++; for (const k of r[2] || 'z') want[T[k]] = (want[T[k]] || 0) + 1; }
+      ac++; if ((all ? +all[1] : 0) !== n || JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(want).sort())) bad.push([a[0], '학원', n, all && all[1], want, got]); } }
+  console.log('걸어갈 수 있는 학원', ac, '곳의 페이지');
   console.log('장점', f, '개, 하나도 없는 곳', none.length, none.join(', '), '· 인구 한 줄', h, '곳, 가성비', w, '곳');
   console.log('이번 달 칸', m, '개, 1년 전 관리비', y1, '곳, 동', g, '개');
   console.log('거주 점수', n, '곳, 등수', r, '개, 표에 있는 이름', APT.length, '곳, 틀린 곳', bad.length); if (bad.length || n < 80 || !r || m < 200 || g < 800) { console.log(bad); process.exit(1); }
