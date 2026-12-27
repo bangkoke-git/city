@@ -16,6 +16,7 @@ concurrency: { group: kid, cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { k: [1, 2, 3, 4, 5] } }
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
