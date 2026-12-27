@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """아파트 실거래가 받아 오기 (3시간마다, GitHub Actions) → okjeong/deal.json, okjeong/deal_all.json
-자료: 국토교통부 실거래가 공개시스템, 공공데이터포털 API(아파트 매매·전월세). 인증키는 관리비와 같은 GitHub Secrets의 DATA_GO_KR_KEY.
+자료: 국토교통부 실거래가 공개시스템, 공공데이터포털 API(아파트 매매·전월세·분양권 전매). 인증키는 관리비와 같은 GitHub Secrets의 DATA_GO_KR_KEY.
 - 최근 24달을 모두 다시 받음(늦게 신고되거나 취소되는 거래가 있음). 취소된 거래는 뺌. 한 달이라도 못 받으면 저장하지 않고 다음 차례에.
 - 새 단지: 할 일 없음. fee_map.json에 관리비용 한 줄만 있으면 K-apt 주소의 땅 번호나 이름으로 저절로 이음(첫 거래가 나중에 신고돼도 그때 저절로 나옴). 안 이어지면 deal_map.json에 "지도 이름표 글자": ["법정동 땅번호" 또는 "법정동 실거래가에 적힌 이름(띄어쓰기 없이)", …].
   실행 기록의 '안 이은 거래' 줄에서 땅 번호와 이름을 볼 수 있음
+- 분양권(입주 전 아파트를 살 권리, 2026-12-27 신청): 새 공사장은 할 일 없음. plan_map.json의 이름과 신고된 이름을 줄여서 견줘 저절로 이음. 이름이 바뀐 단지처럼 안 이어지면 plan_map.json의 그 줄에 "deal": ["법정동 땅번호"].
+  실행 기록의 '안 이은 분양권' 줄에서 땅 번호와 이름을 볼 수 있음. 분양권만 못 받으면 지난 값을 두고 나머지는 저장
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청한 자료(2026-12-23 신청). 신청이 풀려 거절되면 건너뜀
 결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세, [매매·전세·월세의 2년 치 건수]], …]}}, 거래는 새것부터 3건까지(매매가 null이면 자료를 아직 못 읽는 단지)
   매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
   rank {이름표: [건수, 최고가, 보통 거래가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
     건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 최근 1년(계약일) 안에서 평형마다 한 건
     보통 거래가 [[전용, 공급, 가운데 값 만 원, 건수], …] 최근 1년 매매에서 직거래를 빼고, 화면에 같은 'N평형'으로 보이는 면적끼리 모아서(전용·공급은 그 가운데 거래가 가장 많은 면적)
+  pre {이름표: [[전용면적㎡, [[만 원, 계약일, 층, 1이면 직거래, 1이면 입주권(없으면 안 적음)], …]], …]} 분양권 2년 치 모두(새것부터). 입주 전 단지는 거래가 없어도 빈 목록으로 적음('거래 없음'을 보여 주려고).
+    다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 모든 칸이 같은 줄은 하나로
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -164,6 +168,54 @@ def ranking(rs, base, to, sup, hide):
     return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top], usual]
 
 
+def presale():
+    """입주 전 단지: {이름: 땅 번호들}. 이름은 plan_map.json(지도 이름표와 같음)"""
+    with open(os.path.join(fee.HERE, 'plan_map.json'), encoding='utf-8') as f:
+        return {k: v.get('deal') or [] for k, v in json.load(f).items() if k != '_'}
+
+
+def plan_finder(plan):
+    """분양권 신고 한 건 → 입주 전 단지 이름. 땅 번호가 먼저, 다음은 줄인 이름이 같거나 한쪽이 다른 쪽으로 시작할 때('파라곤'과 '파라곤 1단지'), 한 단지만 가리킬 때만"""
+    lot = {k: name for name, ks in plan.items() for k in ks}
+    names = {name: re.sub('분양예정$', '', short(name)) for name in plan}
+
+    def find(r):
+        k, n = keys(r)[0], short(text(r, 'aptNm'))
+        same = [name for name, t in names.items() if t == n] or [name for name, t in names.items() if min(len(t), len(n)) >= 4 and (t.startswith(n) or n.startswith(t))]
+        return lot.get(k) or (same[0] if len(same) == 1 else None)
+    return find
+
+
+def presales(yms, done, old):
+    """deal.json의 pre 한 칸. done = 이미 보통 매매가 있는 단지(뺌), old = 지난 값"""
+    plan = {k: v for k, v in presale().items() if k not in done}
+    find, by, seen = plan_finder(plan), {k: [] for k in plan}, collections.Counter()
+    with cf.ThreadPoolExecutor(3) as ex:
+        for ym, got in zip(yms, ex.map(lambda ym: fetch('RTMSDataSvcSilvTrade', ym), yms)):
+            print('분양권', ym, len(got), flush=True)
+            for r in got:
+                name = find(r)
+                if name:
+                    by[name].append(r)
+                else:
+                    seen[' | '.join(keys(r))] += 1
+    for k, n in sorted(seen.items()):
+        print('안 이은 분양권', k, n)
+    out = {}
+    for name, got in by.items():
+        got = [r for r in once(got) if not text(r, 'cdealType')]   # 'O' = 취소된 거래
+        base, to = sizes(name, {fee.num(r.get('excluUseAr')) for r in got}, [])
+        t = {b: [] for b in base}
+        for r in got:
+            t[to[fee.num(r.get('excluUseAr'))]].append([int(fee.num(r.get('dealAmount'))), day(r), int(fee.num(r.get('floor'))), int(text(r, 'dealingGbn') == '직거래'), *([1] if text(r, 'ownershipGbn') == '입' else [])])
+        out[name] = [[int(b * 100 + 1e-6) / 100, sorted(v, key=lambda x: (-x[1], x[2], x[0]))] for b, v in t.items()]   # 넓이는 버림(59.998㎡가 60㎡로 보이지 않게)
+        print('분양권', name, [[a, len(v)] for a, v in out[name]])
+    count = lambda d: sum(len(v) for k, T in d.items() if k in plan for _, v in T)
+    if count(out) < count(old) * 0.5:
+        raise fee.ApiError(f'분양권이 {count(old)}건에서 {count(out)}건으로 갑자기 줄어 저장하지 않음')   # 정부 서버가 일부만 준 때일 수 있음
+    return out
+
+
 def day(r):
     return int(f"{int(fee.num(r.get('dealYear')))}{int(fee.num(r.get('dealMonth'))):02d}{int(fee.num(r.get('dealDay'))):02d}")
 
@@ -256,11 +308,17 @@ def main():
     if len(names) < len(cur.get('names', {})) * 0.8:
         print('이어진 단지가 갑자기 줄어 저장하지 않음')   # 정부 서버가 일부만 준 때일 수 있어 고장으로 안 침
         return MISS
-    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank}, full])):
+    pre, done = cur.get('pre', {}), {n for n in names if by['sale'][n]}
+    try:
+        pre = presales(yms, done, pre)
+    except fee.ApiError as e:   # 분양권만 못 받으면 지난 값을 두고 나머지는 저장. 새 컴퓨터에서 다시 받고, 3일 내내 못 받으면 메일(steady.py)
+        print('분양권은 지난 값 유지', e)
+        pre, ok = {k: v for k, v in pre.items() if k not in done}, False
+    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre}, full])):
         print('그대로')
         return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "pre": {lines(pre)}}}\n')
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')

@@ -173,6 +173,25 @@ def deals(T, D):
 <p><time>{int(D['at'][4:6])}월 {int(D['at'][6:])}일</time>에 확인 · 출처 <a href="https://rt.molit.go.kr" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템</a></p></section>'''
 
 
+def presale(V, D, name, slug, after):
+    """입주 전 아파트의 분양권(deal.json의 pre). 지도 시세 칸(sims/deal/block.html drawPre)과 같은 숫자. 그래프와 지난 거래는 지도에서 보게 이끔. after = 이미 입주해 실거래가 표가 위에 있음"""
+    if V is None or after and not V:
+        return ''
+    at = f'<p><time>{int(D["at"][4:6])}월 {int(D["at"][6:])}일</time>에 확인 · 출처 <a href="https://rt.molit.go.kr" target="_blank" rel="noopener">국토교통부 실거래가 공개시스템</a></p></section>'
+    if not V:
+        why = '아직 분양하기 전이라 사고팔 분양권이 없어요.' if '예정' in name else '최근 2년 동안 신고된 분양권 거래가 없어요. 분양하고 얼마 동안은 분양권을 팔 수 없는 단지도 있어요(전매 제한).'
+        return f'<section><h2>최근 분양권 거래 없음</h2>\n<p>{why} 거래가 신고되면 여기에 저절로 나와요. 분양권은 아직 짓고 있는 아파트에 들어가 살 권리예요.</p>\n{at}'
+    tag = lambda r: ('<i>직거래</i>' if r[3] else '') + ('<i>입주권</i>' if len(r) > 4 else '')
+    floor = lambda f: f' · {f"지하 {-f}" if f < 0 else f}층' if f else ''
+    rows = ''.join(f'<tr><th scope="row">전용 {int(a + 1e-6)}㎡</th><td><b>{won(v[0][0])}</b>{tag(v[0])}</td><td>{day(v[0][1])}{floor(v[0][2])}</td></tr>' for a, v in V)
+    more = sum(len(v) for _, v in V)
+    return f'''<section><h2>{"입주 전 분양권 거래" if after else "최근 분양권 거래"}</h2>
+<table><thead><tr><th scope="col" style="width:29%">크기</th><th scope="col">분양권 가격</th><th scope="col">계약한 날</th></tr></thead><tbody>{rows}</tbody></table>
+<p class="go"><a class="b v" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 분양권">신고된 거래 {more}건과 가격 그래프 보기 ›</a></p>
+<p>평형마다 가장 최근에 신고된 거래 한 건씩이에요. <b>분양권</b>은 아직 짓고 있는 아파트에 들어가 살 권리예요. 분양가에 웃돈(프리미엄)이 붙거나 깎인 값이라 처음 분양가와 다를 수 있어요.{" <b>직거래</b>는 부동산을 거치지 않은 거래라 시세와 다를 수 있어요." if "직거래" in rows else ""}{" <b>입주권</b>은 재개발·재건축 조합원이 새 아파트를 받을 권리예요." if "입주권" in rows else ""}</p>
+{at}'''
+
+
 def shell(title, desc, url, img, alt, body, ld='', hide=False):   # hide = 검색에 올리지 않음(내용이 적은 학원)
     v = lambda f: hashlib.md5(open(f'{OUT}/{f}', 'rb').read()).hexdigest()[:8]
     up = '../' if url.count('/') > BASE.count('/') + 1 else ''
@@ -218,7 +237,7 @@ def academies(p, A):   # 걸어갈 거리(직선 500m) 안의 학원 → (모두
 
 def page(p, L, I, F, P, D, A, AC):
     name, slug, k = p['name'], p['slug'], key(p['name'])
-    R, T = facts(p, I, F, P), D['names'].get(k)
+    R, T, V = facts(p, I, F, P), D['names'].get(k), D['pre'].get(k)
     pre = (p['site'] or name in PRE) and not I.get(k, {}).get('use')
     where = f"양주시 {p['dong']}" if p['dong'] else '양주시 ' + p['area']
     stage = '분양 예정' if p['plan'] else '입주 전' if pre else ''
@@ -228,7 +247,7 @@ def page(p, L, I, F, P, D, A, AC):
     img = photo(slug)
     near = sorted((q for q in L if q is not p and photo(q['slug'])), key=lambda q: math.hypot(q['x'] - p['x'], q['z'] - p['z']))[:4]
     ty = (F.get(k) or {}).get('ty') or []
-    title = f'{name} | ' + ('실거래가·배정 초등학교·세대수' if T else '세대수·배정 초등학교' if any(t == '세대수' for t, _, _ in R) else '3D 지도·배정 초등학교' if any('초등' in t for t, _, _ in R) else '3D 지도')
+    title = f'{name} | ' + ('실거래가·배정 초등학교·세대수' if T else '분양권 실거래가·세대수' if V else '세대수·배정 초등학교' if any(t == '세대수' for t, _, _ in R) else '3D 지도·배정 초등학교' if any('초등' in t for t, _, _ in R) else '3D 지도')
     body = f'''<header><a href="../" data-c="전체 목록 보기">양주 아파트 목록</a></header>
 <main>
 <h1>{esc(name)}</h1>
@@ -250,10 +269,10 @@ def page(p, L, I, F, P, D, A, AC):
             body += f'<p class="go"><a class="b v" href="../../aca/{t["k"]}/" data-c="학원 상가 보기">📚 {esc(t["n"])} 학원 {len(t["L"])}곳 모아보기</a></p>'
         body += '</section>\n'
     if pre:
-        body += '<p class="n">아직 입주 전이라 실거래가와 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
-    elif not T:
+        body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
+    elif not T and V is None:
         body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
-    body += deals(T, D)
+    body += deals(T, D) + presale(V, D, name, slug, bool(T))
     if len(ty) > 1:
         body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
     if p['alias']:
@@ -317,6 +336,7 @@ def main():
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
     A = get('aca')
     I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
+    D['pre'] = {key(k): v for k, v in D.get('pre', {}).items()}
     no = [p['name'] for p in L if not photo(p['slug'])]
     if no:
         print('사진이 없어 이번에 뺀 곳:', no)
