@@ -121,6 +121,13 @@ const fs = require('fs'), { make, APT } = require(require('path').resolve('apt/l
       const li = [...h.matchAll(/<li data-k="([a-z]+)"[^>]*><a href="\.\.\/\.\.\/okjeong\/#aca=([a-z0-9]{7})&amp;[^"]*tab=ac"/g)], names = L.slice().sort((x, y) => !x[6].length - !y[6].length || (x[0] < y[0] ? -1 : 1)).map(r => slug(r[0])); if (!h.includes(`<h1>${n} 학원 ${L.length}곳</h1>`)) no.push('학원 수'); if (li.map(m => m[2]).join() !== names.join()) no.push('목록이나 차례');
       for (const m of h.matchAll(/data-s="([a-z]?)"[^>]*>[^<]+<small>(\d+)/g)) if (+m[2] !== L.filter(r => (r[2] || 'z').includes(m[1])).length) no.push('과목 ' + m[1]); if (!X.includes(`/aca/${k}/<`)) no.push('사이트맵'); if (no.length) bad.push([n, no]); }
     console.log('학원 페이지', pages, '곳, 수강료', fees, '줄, 검색에 올리는 곳', seen, ', 상권', area, '곳'); if (!pages || !seen || !area) bad.push('학원 페이지가 비었음'); }
+  /* 돌봄센터(2026-12-27): 단지마다 '단지 안·생길 예정·가장 가까운 두 곳'을 care.json에서 따로 셈해 견줌. 적힌 단지 이름이 지도에 없으면(이름이 바뀜) 멈춤 */
+  { const C = JSON.parse(fs.readFileSync('okjeong/care.json', 'utf8')), hit = n => APT.some(a => key(a[0]) === key(n)); let c = 0, own = 0, plan = 0;
+    for (const n of [...C.c.map(q => q.apt).filter(Boolean), ...Object.keys(C.plan)]) if (!hit(n)) bad.push(['돌봄센터에 적힌 단지가 지도에 없음', n]);
+    for (const a of APT) { const q = await M.sch.careOf(a[0]), m = ['d', 'j'].map(k => Math.min(...C.c.filter(r => r.k === k).map(r => Math.hypot(r.p[0] - a[2], r.p[1] - a[3])))), I = C.c.filter(r => r.apt && key(r.apt) === key(a[0])).length, P = Object.keys(C.plan).some(k => key(k) === key(a[0])); c++; own += I > 0; plan += P;
+      if (q.in.length !== I || !!q.plan !== P || q.near.some((e, i) => Math.abs(e.d - m[i]) > 0.01)) bad.push([a[0], '돌봄센터', q.in.length, I, q.near.map(e => e.d), m]); }
+    const K = JSON.parse(fs.readFileSync('okjeong/kid.json', 'utf8')).d; for (const q of C.c) if (!K.some(r => r[0] === q.n && Math.hypot(r[2] - q.p[0], r[3] - q.p[1]) < 1)) bad.push(['돌봄센터 자리가 아이 점수 자료와 다름', q.n]); if (K.length !== C.c.length) bad.push(['돌봄센터 수가 아이 점수 자료와 다름', K.length]);
+    console.log('돌봄센터', C.c.length, '곳, 견준 단지', c, '곳, 단지 안', own, '곳, 생길 예정', plan, '곳'); }
   console.log('장점', f, '개, 하나도 없는 곳', none.length, none.join(', '), '· 인구 한 줄', h, '곳, 가성비', w, '곳');
   console.log('이번 달 칸', m, '개, 1년 전 관리비', y1, '곳, 동', g, '개');
   console.log('거주 점수', n, '곳, 등수', r, '개, 표에 있는 이름', APT.length, '곳, 틀린 곳', bad.length); if (bad.length || n < 80 || !r || m < 200 || g < 800) { console.log(bad); process.exit(1); }
