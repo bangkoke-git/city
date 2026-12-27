@@ -56,6 +56,7 @@ ul{list-style:none;margin:0;padding:0}
 .near img{display:block;width:100%;height:auto;margin-bottom:6px;border-radius:8px;background:#cfd8e3}
 /* 걸어갈 수 있는 학원: 과목마다 막대 */
 .ac a{display:grid;grid-template-columns:96px minmax(0,1fr) 46px;align-items:center;gap:0 10px;min-height:46px;border-top:1px solid #e9ecf0;color:#1d1d1f;font-size:15px;font-weight:700;letter-spacing:-.02em;text-decoration:none}
+.ty i{display:inline-block;width:14px;height:14px;margin-right:6px;border-radius:4px;vertical-align:-1px}.tyG{margin:10px 0 6px}
 .ac li:first-child a{border-top:0}
 .ac i{display:block;height:12px;border-radius:6px;background:#edf1f6;overflow:hidden}
 .ac u{display:block;height:100%;border-radius:6px;background:#1d4f91}
