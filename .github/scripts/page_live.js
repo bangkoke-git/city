@@ -55,8 +55,8 @@
       E.innerHTML = `<a class="nwL" href="${url('fee')}" data-c="관리비 견주기 상세보기"><span><b>💰 관리비가 ${w}${q.word ? '보다' : '과'} ${s}</b><small>${+q.m.slice(4)}월 우리 아파트 ${q.me}만 원, ${q.sort === 'same' ? `${q.reg} 전용 ${q.size}㎡ 평균` : `${q.reg} 평균`} ${q.av}만 원</small></span>${MORE}</a>`; return true;
     });
     fill('nwN', async (E, name, url) => {
-      const [S, D] = await Promise.all([N.soon(name), N.dong(name).catch(() => null)]), R = []; if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
-      E.querySelector('div').innerHTML = R.map(r => `<a class="nwL" href="${url('near')}" data-c="${r[2]}"><span><b>${r[0]}</b><small>${r[1]}</small></span>${MORE}</a>`).join(''); return true;
+      const [S, D, C] = await Promise.all([N.soon(name), N.dong(name).catch(() => null), M.sch.careOf(name).catch(() => null)]), R = []; if (C) R.push(['🤝 돌봄센터', C.in.length ? `단지 안에 있어요 (${esc(C.in[0].t)})` : C.plan ? `단지 안에 생길 예정${C.plan.at ? ` (${esc(C.plan.at)})` : ''}` : `${esc(C.near[0].c.s)} ${C.near[0].t} ${C.far(C.near[0].d)}`, '돌봄센터 상세보기', 'info']); if (S.length) R.push(['🚧 가까운 곳에 생겨요', `${esc(S[0].n)} ${S[0].d}${S.length > 1 ? ` 외 ${S.length - 1}곳` : ''}`, '생길 것 상세보기']); if (D) R.push(['🏢 우리 동은 어디와 가까울까요?', '초등학교, 역, 큰길까지 동마다 거리', '동 상세보기']); if (!R.length) return false;
+      E.querySelector('div').innerHTML = R.map(r => `<a class="nwL" href="${url(r[3] || 'near')}" data-c="${r[2]}"><span><b>${r[0]}</b><small>${r[1]}</small></span>${MORE}</a>`).join(''); return true;
     });
     if (box) (async () => {
       const q = await M.one(box.dataset.n); if (!q.rank.length && !q.kid.length) { box.remove(); return; }   // 짓는 중인 곳은 칸을 뺌
