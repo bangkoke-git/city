@@ -14,3 +14,4 @@ jobs:
       - run: python3 .github/scripts/bus_probe.py || true
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SEOUL_SUBWAY_KEY: ${{ secrets.SEOUL_SUBWAY_KEY }}

@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""시험용(올리기 전에 지움): 1호선 급행을 시간표에서 가려낼 수 있는지. 급행은 녹양·가능에 안 서므로 양주에 있고 녹양에 없는 열차 = 급행"""
-import json, os, sys, time, urllib.parse, urllib.request
-import types
+"""시험용(합치기 전에 지움): ① 시간표에서 급행이 녹양·가능을 어떻게 지나는지 ② 덕계역에서 열차가 언제 서고 언제 떠나는지(도착 자료의 '출발' 표시)"""
+import json, os, time, types, urllib.parse, urllib.request
 F = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rail.py'); rail = types.ModuleType('rail'); rail.__file__ = F; exec(open(F, encoding='utf-8').read().split('def main():')[0], rail.__dict__)
-hm = lambda s: f'{s // 3600 % 24:02d}:{s // 60 % 60:02d}'
-r = rail.ask('MTRKR1106', '01', 'U'); print('RAW', json.dumps(r[:2] if r else r, ensure_ascii=False))
-G = {}
-for code, nm in (('MTRKR1107', '양주'), ('MTRKR1108', '녹양'), ('MTRKR1109', '가능'), ('MTRKR1110', '의정부')):
+for code, nm in (('MTRKR1105', '덕정'), ('MTRKR1107', '양주'), ('MTRKR1108', '녹양'), ('MTRKR1109', '가능'), ('MTRKR1110', '의정부'), ('MTRKR1113', '도봉산?')):
     for day in ('01', '03'):
         for w in 'UD':
-            L = rail.ask(code, day, w) or []; time.sleep(.6)
-            G[nm, day, w] = sorted([rail.sec(a.get('depTime')) or rail.sec(a.get('arrTime')), str(a.get('endSubwayStationNm') or '')] for a in L); print('N', nm, day, w, len(L), {str(a.get('subwayStationNm')) for a in L}, flush=True)
-for day in ('01', '03'):
-    for w in 'UD':
-        for o in ('녹양', '가능'):
-            s = 1 if w == 'D' else -1; ex = [(hm(t), d) for t, d in G['양주', day, w] if not any(e == d and 60 < s * (u - t) < 480 for u, e in G[o, day, w])]
-            print('EX', day, w, o, len(ex), json.dumps(ex, ensure_ascii=False))
-u = urllib.request.Request('https://yangju-rail.yangju3d.workers.dev/', headers={'Origin': 'https://bangkoke-git.github.io', 'User-Agent': 'Mozilla/5.0'})
-for _ in range(8):
+            L = rail.ask(code, day, w) or []; time.sleep(.4)
+            print('TT', nm, day, w, len(L), ' '.join(f"{a.get('arrTime')}/{a.get('depTime')}/{a.get('endSubwayStationNm')}" for a in sorted(L, key=lambda a: rail.sec(a.get('depTime')) or rail.sec(a.get('arrTime')))), flush=True)
+K = os.environ.get('SEOUL_SUBWAY_KEY', '').strip()
+def get(u):
     try:
-        for t in json.loads(urllib.request.urlopen(u, timeout=20).read())['t']:
-            if t[6]: print('LIVE', t[:4], hm(t[5] + 32400), '급행')
-    except Exception as e: print(type(e).__name__)
-    time.sleep(30)
+        return json.loads(urllib.request.urlopen(u, timeout=15).read())
+    except Exception as e:
+        print('ERR', type(e).__name__); return {}
+for s in ('SearchSTNTimeTableByFRCodeService/1/3/107/1/1/', 'SearchSTNTimeTableByIDService/1/3/1907/1/1/'):
+    print('SEOUL', s, json.dumps(get(f'http://openapi.seoul.go.kr:8088/{K}/json/{s}'), ensure_ascii=False).replace(K, '***')[:900], flush=True)
+B, st, t0, nx, seen, n = 'http://swopenapi.seoul.go.kr/api/subway/' + K + '/json/', urllib.parse.quote('덕계'), time.time(), 0, {}, 0
+while time.time() - t0 < 21 * 60:
+    r = get(B + 'realtimeStationArrival/0/20/' + st); n += 1; now = time.strftime('%H:%M:%S', time.gmtime(time.time() + 32400))
+    for a in r.get('realtimeArrivalList', []):
+        v = [a.get(k) for k in ('btrainNo', 'updnLine', 'btrainSttus', 'bstatnNm', 'arvlCd', 'arvlMsg2', 'arvlMsg3', 'barvlDt', 'recptnDt')]
+        if seen.get('A' + v[0]) != v[4:]: seen['A' + v[0]] = v[4:]; print('ARR', now, json.dumps(v, ensure_ascii=False), flush=True)
+    if time.time() > nx:
+        nx = time.time() + 21; r = get(B + 'realtimePosition/0/200/' + urllib.parse.quote('1호선')); n += 1
+        for a in r.get('realtimePositionList', []):
+            if a['statnNm'] in ('지행', '덕정', '덕계', '양주', '녹양', '가능'):
+                v = [a.get(k) for k in ('trainNo', 'statnNm', 'updnLine', 'statnTnm', 'trainSttus', 'recptnDt', 'directAt')]
+                if seen.get(v[0]) != v: seen[v[0]] = v; print('POS', now, json.dumps(v, ensure_ascii=False), flush=True)
+    time.sleep(12)
+print('CALLS', n)
