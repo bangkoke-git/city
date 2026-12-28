@@ -26,6 +26,18 @@ figcaption{margin-top:4px;font-size:11.5px;line-height:1.4;letter-spacing:-.03em
 .tpP{min-height:110px}
 .tp.ok{min-height:0}
 .tp>p{margin:0;font-size:14px;color:#4a4f57}
+/* 점수를 기다리는 동안: 점수가 나올 자리를 채우는 흰 상자와 도는 표시(2026-12-28 사용자: 계산 중인 것이 눈에 안 띔) */
+.tp:not(.ok){display:grid}
+.tp .wt{padding:16px;border-radius:12px;background:#fff}
+#lv .wt{min-height:200px;margin:0}
+.ok .wt{min-height:0!important}
+.wt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+.wt i{flex:none;width:40px;height:40px;border:5px solid #d6e2f0;border-top-color:#1d4f91;border-radius:50%;animation:wt .9s linear infinite;will-change:transform}
+.wt b{display:block;font-size:18px;line-height:1.4;color:#1d1d1f}
+.wt small{margin-top:2px;font-size:15px;color:#4a4f57}
+.tpP .wt{flex-direction:row;gap:14px;text-align:left}
+@keyframes wt{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.wt i{animation-duration:4s}}
 .tp .lvR{margin-top:0}
 .tp .lvR+.lvR{margin-top:8px}
 .tp .lvZ{margin-top:5px}
