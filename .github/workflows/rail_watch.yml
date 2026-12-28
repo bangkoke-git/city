@@ -1,0 +1,14 @@
+name: 1호선 실시간 자료 지켜보기(시험)
+on:
+  push:
+    branches: [claude/project-thread-p1i850]
+    paths: ['.github/rail/watch.py']
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/rail/watch.py
