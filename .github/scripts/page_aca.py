@@ -122,12 +122,13 @@ def area_page(t, D, APT, far, shell):
     title = f"{t['n']} 학원 {len(L)}곳 | {'·'.join(re.split('·', n)[0] for n in top3[:3])} 과목별, 건물별 목록"
     desc = f"양주시 {t['reg']} {t['n']}에 있는 학원 {len(L)}곳을 과목별, 건물별로 모았어요. " + ', '.join(f'{n} {c}곳' for k, n, c in K if k != 'z') + '. 층과 등록된 수강료, 전화번호도 볼 수 있어요.'
     img = photo(t['k'])
-    body = f'''<header><a href="../" data-c="전체 목록 보기">양주 학원 전체 목록</a></header>
+    here = f"aca={t['k']}&amp;at={round(t['x'])},{round(t['z'])},{round(max(t['w'], t['l']))}&amp;tab=ac"
+    body = f'''<header><a href="../" data-c="전체 목록 보기">양주 학원 전체 목록</a><a class="fx" href="../../okjeong/#{here}&amp;fix=1" data-c="수정 요청">✏️ 수정 요청</a></header>
 <main>
 <h1>{esc(t['n'])} 학원 {len(L)}곳</h1>
 <p class="w">양주시 {esc(t['reg'])} · 건물 {len(B)}곳</p>
 {fig(f'../img/{img}.jpg', t['n'] + '를 3D 지도에서 내려다본 모습')}
-{go(f"aca={t['k']}&amp;at={round(t['x'])},{round(t['z'])},{round(max(t['w'], t['l']))}&amp;tab=ac")}
+{go(here)}
 <div class="md" role="group" aria-label="보는 방법"><button type="button" data-m="s" data-c="보는 방법 / 과목으로" aria-pressed="true">📖 과목으로</button><button type="button" data-m="b" data-c="보는 방법 / 건물로" aria-pressed="false">🏢 건물로</button></div>
 <section class="pick"><h2>과목을 골라 보세요</h2>
 <div class="ch" role="group" aria-label="과목 고르기"><button type="button" data-s="" data-c="과목 / 전체" aria-pressed="true">전체<small>{len(L)}</small></button>{''.join(f'<button type="button" data-s="{k}" data-c="과목 / {n}" aria-pressed="false">{n}<small>{c}</small></button>' for k, n, c in K)}</div>
@@ -167,7 +168,7 @@ def aca_page(q, D, APT, SCH, far, shell):
     b = D.B[int(h[1])] if h else None
     R = [('과목', subj or '등록된 과목이 없어요', f"{'본사 안내' if '본사' in b[3] else b[3]} 기준이에요. 지점마다 다를 수 있어요." if b else '' if subj else '교육청 자료에 과목이 적혀 있지 않아요. 아시는 분은 지도의 학원 창에서 알려 주세요.'),
          ('대상', lv(q), ''), ('위치', pl, (f"{p[4]}" if p[3] else '') + (' · 단지 상가의 정확한 자리를 확인하지 못해 가까운 상가 자리예요' if len(p) > 5 and p[5] else '')), ('정원', f"{q['cap']}명" if q['cap'] else '', '한 번에 배울 수 있는 사람 수로 신고한 숫자예요'), ('문을 연 해', f"{q['y']}년" if q['y'] else '', '')]
-    body = f'''<header><a href="../{t['k'] if t else ''}{'/' if t else ''}" data-c="목록 보기">{esc(t['n'] + ' 학원 ' + str(len(t['L'])) + '곳') if t else '양주 학원 전체 목록'}</a></header>
+    body = f'''<header><a href="../{t['k'] if t else ''}{'/' if t else ''}" data-c="목록 보기">{esc(t['n'] + ' 학원 ' + str(len(t['L'])) + '곳') if t else '양주 학원 전체 목록'}</a><a class="fx" href="{mapto(q)}&amp;fix=1" data-c="수정 요청">✏️ 수정 요청</a></header>
 <main>
 <h1>{esc(q['n'])}</h1>
 <p class="w">{esc(at)}{''.join(f' {x}' for x in [tags(q)])}</p>
