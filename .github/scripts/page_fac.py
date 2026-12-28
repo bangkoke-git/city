@@ -1,5 +1,5 @@
-"""시설 모아보기 페이지(2026-12-28 사용자): 소아과·유치원·돌봄센터·학교 → fac/ped/, fac/kinder/, fac/care/, fac/school/. page.py가 단지 소개 페이지와 함께 부름. 한 곳씩의 페이지는 만들지 않음(사용자 카드 "모아보기만")
-자료는 지도와 같음: okjeong/hosp.json(소아과), kinder.json, care.json, 학교 숫자는 지도(sch/block.html의 S)와 이름 검색 목록에서 읽음. 새 시설·새 학교는 할 일 없음
+"""시설 모아보기 페이지(2026-12-28 사용자): 소아과·유치원·어린이집·돌봄센터·학교 → fac/ped/, fac/kinder/, fac/daycare/, fac/care/, fac/school/. page.py가 단지 소개 페이지와 함께 부름. 한 곳씩의 페이지는 만들지 않음(사용자 카드 "모아보기만")
+자료는 지도와 같음: okjeong/hosp.json(소아과), kinder.json, daycare.json(어린이집, kid.py가 날마다 적음), care.json, 학교 숫자는 지도(sch/block.html의 S)와 이름 검색 목록에서 읽음. 새 시설·새 학교는 할 일 없음
 - 지도로 가는 주소는 deep/block.html의 fac()이 읽음: #ov=종류&tab=ov(한눈에 보기) / #fac=종류.이름&at=x,z,40&tab=fac(그 시설의 창)
 - 고르기와 소아과의 '지금 진료 중'은 fac/f.js. 안 켜져도 목록은 모두 보임
 - 맨 위 사진: 지도의 한눈에 보기를 찍음(page_shot.js), 이름 = <종류>.<몇 곳>.jpg라 수가 바뀐 날만 다시 찍음
@@ -12,7 +12,7 @@ BASE = 'https://bangkoke-git.github.io/city/'
 esc = lambda t: html.escape(str(t), quote=True)
 AREA = [('옥정신도시', '옥정'), ('회천신도시·덕계동', '회천·덕계'), ('덕정·고암동', '덕정·고암'), ('고읍지구', '고읍'), ('삼숭동', '삼숭'), ('양주역 둘레', '양주역')]
 KIND = {   # 주소에 쓰는 이름: (지도 안의 종류, 그림, 이름, 표시 색). 게시한 뒤 주소는 바꾸지 말 것
-    'ped': ('ped', '🏥', '소아과', '#b3261e'), 'kinder': ('kin', '🐥', '유치원', '#7a5a00'), 'care': ('care', '🤝', '돌봄센터', '#0b6e7f'), 'school': ('sch', '🎒', '학교', '#237a36')}
+    'ped': ('ped', '🏥', '소아과', '#b3261e'), 'kinder': ('kin', '🐥', '유치원', '#7a5a00'), 'daycare': ('day', '🧸', '어린이집', '#c2306b'), 'care': ('care', '🤝', '돌봄센터', '#0b6e7f'), 'school': ('sch', '🎒', '학교', '#237a36')}
 ten = lambda v: f'{math.floor(v * 10 + 0.5 + 1e-9) / 10:.1f}'   # 지도의 (v + 1e-9).toFixed(1)과 같게
 n = lambda v: f'{v:,}'
 mi = lambda v: int(v[:2]) * 60 + int(v[2:])
@@ -73,6 +73,23 @@ def kinders(get, region):
     return sorted(out, key=lambda q: (-q.v, q.n)), dict(src=f"출처: 유치원알리미 {D['at'][:4]}년 {D['at'][4:]}차 공시. 원비는 정부 공개 자료로 받을 수 없어 적지 않았어요.")
 
 
+def daycares(get, region):   # 숫자와 글은 지도의 어린이집 창(sch/block.html openD)과 같게. 줄의 뜻도 거기에
+    D, out = get('daycare'), []
+    T = {'국공립': ('dg', '나라나 시가 세운 곳'), '민간': ('dm', '개인이나 단체가 운영하는 곳'), '가정': ('dh', '아파트 같은 집에서 운영하는 작은 곳(정원 20명까지)'), '직장': ('dj', '회사가 직원의 아이를 위해 만든 곳')}
+    SP = {'야간연장형': '야간 연장', '장애아통합': '장애아 통합', '장애아전문': '장애아 전문', '시간제보육': '시간제'}
+    who = '만 0세,만 1세,만 2세,만 3세,만 4세,만 5세,영아 섞인 반,유아 섞인 반,특수반'.split(',')
+    for r in D['c']:
+        k, say = T[r[1]]
+        al, t, left, w = r[5], r[14] + r[15], r[4] - r[5], sum(r[13]) if r[13] else None
+        per = ten(al / t) if al >= 5 and t else ''
+        out.append(Item(r[0], r[6], r[7], region(r[3], r[6], r[7]), (f'아이 {n(al)}명' if al else '아직 다니는 아이가 없어요') + (f' · 선생님 한 명당 {per}명' if per else ''),
+                        row('다니는 아이', f'{n(al)}명' if al else '', ', '.join(f'{a} {v}명' for a, v in zip(who, r[12]) if v)) + row('정원', f'{n(r[4])}명' if r[4] else '', f'{n(left)}자리가 남아 있어요. 그 나이 반은 찼을 수 있으니 입소는 전화로 확인하세요' if left > 0 else '남은 자리가 없어요') + row('입소 대기', f'{n(w)}명' if w else '', '한 아이가 여러 곳에 함께 신청할 수 있어요') + row('선생님', f'{t}명' if t else '', f'한 명이 아이 {per}명을 돌보는 셈이에요' if per else '')
+                        + row('보육실', f'{r[18]}개' if r[18] else '', f'아이 한 명당 {ten(r[19] / al)}㎡' if al >= 5 and r[19] else '') + row('특별한 보육', ', '.join(SP[v] for v in r[10].split(',') if v in SP)) + row('종류', r[1], say) + row('주소', r[3]),
+                        '같은 종류 평균과 견준 분석, 선생님 근속, 놀이터와 CCTV', k, f'<em class="t {k}">{r[1]}</em>', r[2]))
+        out[-1].v = al
+    return sorted(out, key=lambda q: (-q.v, q.n)), dict(at=f"{int(D['at'][4:6])}월 {int(D['at'][6:])}일", src='출처: 어린이집정보공개포털. 날마다 새벽에 새로 확인해요. 통학차량과 여는 시간은 정부 공개 자료로 받을 수 없어 적지 않았어요.')
+
+
 def cares(get, region):
     D, out = get('care'), []
     for c in D['c']:
@@ -106,6 +123,7 @@ def schools(S, SCH, region):
 TEXT = {   # 두 번째 고르기 [(글자, 이름)], 차례 설명, 설명 글
     'ped': ([('', '전체'), ('now', '지금 진료 중'), ('night', '평일 밤 8시 이후'), ('sat', '토요일'), ('sun', '일요일·공휴일')], '언제 갈 수 있나요?', '가나다순이에요.', '지금 진료 중인지, 토요일과 일요일에 여는지 바로 확인하세요.'),
     'kinder': ([('', '전체'), ('p', '공립'), ('s', '사립')], '어떤 유치원을 찾으세요?', '아이가 많은 순서예요.', '아이 수와 한 반 아이 수, 공립인지 사립인지 비교해 보세요.'),
+    'daycare': ([('', '전체'), ('dg', '국공립'), ('dm', '민간'), ('dh', '가정'), ('dj', '직장')], '어떤 어린이집을 찾으세요?', '아이가 많은 순서예요.', '다니는 아이와 남은 자리, 선생님 한 명당 아이 수를 비교해 보세요.'),
     'care': ([('', '전체'), ('d', '다함께돌봄센터'), ('j', '지역아동센터')], '어떤 센터를 찾으세요?', '동네별로 모은 순서예요.', '학교가 끝난 뒤 아이를 돌봐 주는 곳이에요.'),
     'school': ([('', '전체'), ('e', '초등학교'), ('m1', '중학교'), ('h1', '고등학교')], '어떤 학교를 찾으세요?', '학생이 많은 순서예요.', '학생 수와 한 반 학생 수를 비교해 보세요.')}
 
@@ -117,7 +135,7 @@ def photo(k):
 
 def data(get, S, SCH, area):
     region = lambda ad, x, z: next((r for w, r in ROAD if ad.startswith(w)), '') or area(x, z)
-    return {'ped': peds(get, region), 'kinder': kinders(get, region), 'care': cares(get, region), 'school': schools(S, SCH, region)}
+    return {'ped': peds(get, region), 'kinder': kinders(get, region), 'daycare': daycares(get, region), 'care': cares(get, region), 'school': schools(S, SCH, region)}
 
 
 def shots(D):   # {이름: page_shot.js에 줄 값}. 사진 이름에 몇 곳인지가 들어 있어 수가 바뀌면 다시 찍음
@@ -166,7 +184,7 @@ def page(k, L, M, D, aca, shell):
     if k == 'ped':
         body += f'\n<script type="application/json" id="hol">{json.dumps(M["D"]["hol"])}</script>'
     c = collections.Counter(q.reg for q in L)
-    title = f'양주 {name} {len(L)}곳 | ' + {'ped': '지금 진료 중·토요일·일요일 여는 곳', 'kinder': '아이 수·한 반 인원·공립 사립', 'care': '다함께돌봄·지역아동센터 위치와 시간', 'school': '초등·중등·고등 학생 수와 한 반 인원'}[k]
+    title = f'양주 {name} {len(L)}곳 | ' + {'ped': '지금 진료 중·토요일·일요일 여는 곳', 'kinder': '아이 수·한 반 인원·공립 사립', 'daycare': '국공립·민간·가정 정원과 남은 자리', 'care': '다함께돌봄·지역아동센터 위치와 시간', 'school': '초등·중등·고등 학생 수와 한 반 인원'}[k]
     desc = intro + ' ' + ', '.join(f'{t} {c[a]}곳' for a, t in AREA if c[a]) + '. 3D 지도에서 위치까지 한눈에 볼 수 있어요.'
     ld = {'@context': 'https://schema.org', '@type': 'ItemList', 'name': f'양주 {name}', 'numberOfItems': len(L), 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': q.n} for i, q in enumerate(L)]}
     return shell(title, desc, f'{BASE}fac/{k}/', img, f'양주 {name} 위치를 표시한 3D 지도', body, ld)
