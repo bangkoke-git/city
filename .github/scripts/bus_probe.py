@@ -22,18 +22,33 @@ def go(path, cut=1500, **q):
     t = time.time(); c, b = ask(path, **q); print('##', path, q, c, round(time.time() - t, 2), 's', len(b)); print(b[:cut], flush=True); return b
 
 
-go('busrouteservice/v2/getBusRouteListv2', keyword='1100')
-go('busstationservice/v2/getBusStationViaRouteListv2', stationId='235000602')
-A = {}
-for s in ('235000602', '235000117', '235000392', '235000244', '235000876', '235000577', '235000568'):
-    b = go('busarrivalservice/v2/getBusArrivalListv2', 6000 if s == '235000602' else 300, stationId=s)
+import concurrent.futures as cf
+def tago(p, **q):
+    u = 'https://apis.data.go.kr/1613000/' + p + '?' + urllib.parse.urlencode({'serviceKey': KEY, '_type': 'json', 'numOfRows': 200, 'pageNo': 1, **q})
     try:
-        for r in json.loads(b)['response']['msgBody']['busArrivalList']:
-            if str(r.get('routeTypeCd')) not in ('13', '30', '23', '15'): A[r['routeName']] = (r['routeId'], r['routeTypeCd'], r['routeDestName'], r['staOrder'], r['turnSeq'])
-    except Exception as e:  # noqa: BLE001
-        print(type(e).__name__)
-print(json.dumps(A, ensure_ascii=False))
-for n in ('1100', '1101', 'G1300'):
-    if n in A or int(n.isdigit() and n) in A:
-        r = A.get(n) or A.get(int(n)); go('buslocationservice/v2/getBusLocationListv2', 3000, routeId=r[0])
-        if n == '1100': go('busrouteservice/v2/getBusRouteStationListv2', 1500, routeId=r[0]); go('busrouteservice/v2/getBusRouteLineListv2', 800, routeId=r[0]); go('busrouteservice/v2/getBusRouteInfoItemv2', 1500, routeId=r[0])
+        with urllib.request.urlopen(u, timeout=20) as f: b = f.read().decode()
+    except urllib.error.HTTPError as e: b = str(e.code)
+    except Exception as e: b = type(e).__name__  # noqa: BLE001
+    print('## tago', p, q, len(b), b.replace(KEY, '***')[:1500], flush=True)
+tago('BusRouteInfoInqireService/getRouteNoList', cityCode=31260, routeNo='1100')
+tago('BusRouteInfoInqireService/getRouteAcctoThrghSttnList', cityCode=31260, routeId='GGB235000085')
+IDS = """117 133 66 73 602 599 948 967 860 1240 1491 541 48 392 409 1042 1041 243 244 139 146 568 107 211 394 108 115 1004 1755 549 901 744 747 595 597 1015 1602 688 868 876 877 885 887 660 767 603 577 576 78 1120 1663 1603 539 1052 519 86 81 83 79 848 391 410 1029 1030 242 245""".split()
+def arr(k):
+    c, b = ask('busarrivalservice/v2/getBusArrivalListv2', stationId='235' + k.zfill(6))
+    try: L = json.loads(b)['response'].get('msgBody', {}).get('busArrivalList', [])
+    except Exception: return k, c, b[:200]  # noqa: BLE001
+    L = L if isinstance(L, list) else [L]
+    return k, c, [[r['routeName'], r['routeId'], r['routeTypeCd'], r['routeDestName'], r['staOrder'], r['turnSeq'], r['flag'], r['locationNo1'], r['predictTimeSec1'], r['remainSeatCnt1'], r['vehId1'], r['locationNo2'], r['predictTimeSec2'], r['remainSeatCnt2'], r['vehId2']] for r in L if str(r['routeTypeCd']) in ('11', '12', '14', '16', '17', '21', '22', '41', '42', '43', '51', '52', '53') or str(r['routeName']).startswith('서울')]
+R = {}
+with cf.ThreadPoolExecutor(6) as ex:
+    for k, c, L in ex.map(arr, IDS):
+        print('A', k, c, json.dumps(L, ensure_ascii=False))
+        if isinstance(L, list):
+            for r in L: R[r[1]] = r[0]
+print('R', json.dumps(R, ensure_ascii=False))
+def loc(i):
+    c, b = ask('buslocationservice/v2/getBusLocationListv2', routeId=i)
+    try: x = json.loads(b)['response']; return i, c, x['msgHeader'], x.get('msgBody', {}).get('busLocationList', [])
+    except Exception: return i, c, b[:200], []  # noqa: BLE001
+with cf.ThreadPoolExecutor(4) as ex:
+    for i, c, h, L in ex.map(loc, R): print('L', i, R[i], c, json.dumps(h, ensure_ascii=False), json.dumps([[r['stationSeq'], r['stationId'], r['stateCd'], r['remainSeatCnt'], r['crowded'], r['lowPlate'], r['plateNo'], r['vehId'], r['taglessCd']] for r in (L if isinstance(L, list) else [L])], ensure_ascii=False))
