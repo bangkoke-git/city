@@ -1,7 +1,7 @@
 name: 1호선 실시간 중계 서버 올리기
 on:
   push:
-    branches: [main, claude/project-thread-p1i850]
+    branches: [main]
     paths: ['.github/rail/worker.js', '.github/scripts/rail_up.py']
   workflow_dispatch:
 permissions:

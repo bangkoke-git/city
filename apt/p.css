@@ -109,6 +109,9 @@ footer{padding-top:4px;padding-bottom:32px;font-size:13px;color:#5c626b}
 .lvC{display:flex;flex-wrap:wrap;gap:6px;height:36px;overflow:hidden}
 .lvC a{height:36px;border-radius:999px;padding:0 13px;background:#fff3bf;color:#5c4300;font-size:14px;font-weight:800;line-height:36px;white-space:nowrap;text-decoration:none}
 .lvC [hidden]{display:none}
+/* 순위의 오르내림: 오르면 ▲ 빨강, 내리면 ▼ 파랑(지도의 순위 창과 같은 색). 점수 줄의 남색 칸 안에서는 흰 글자 */
+.lvD{font-style:normal;font-weight:800;color:#c02626}.lvD.dn{color:#1a5fb4}.lvN .lvD,.lvN .lvD.dn{color:inherit}
+@media(max-width:420px){.lvL .lvN:has(.lvD){padding:4px 6px}}
 .lvK{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .lvK a{display:flex;flex-direction:column;align-items:center;gap:2px;border:1.5px solid #d5dbe5;border-radius:12px;padding:9px 6px 8px;color:#1d1d1f;font-size:14px;line-height:1.35;text-decoration:none}
 .lvK b{font-size:20px}
