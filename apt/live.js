@@ -27,7 +27,7 @@
   else {
     const M = make((f, o) => fetch('../../okjeong/' + f, o)), box = document.getElementById('lv'), $ = i => document.getElementById(i), N = M.near;
     /* 지도 단지 창의 '이번 달' 세 칸과 '동네' 칸을 짧게(2026-12-25 사용자: 소개 페이지는 함축적으로, 상세보기를 누르면 지도의 그 칸으로). 셈과 글은 지도의 near/block.html 그대로. 자료가 없거나 못 받으면 칸을 뺌 */
-    const fill = (id, f) => { const E = $(id); if (E) f(E, E.dataset.n, t => `../../okjeong/#apt=${E.dataset.s}&tab=${t}`).then(ok => { if (ok) E.classList.add('ok'); else E.remove(); }).catch(e => { console.warn(id, e); E.remove(); }); }, MORE = '<span class="lvB">상세보기 ›</span>', esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+    const fill = (id, f) => { const E = $(id); if (E) f(E, E.dataset.n, t => `../../okjeong/#apt=${E.dataset.s}&tab=${t}`).then(ok => { if (ok) E.classList.add('ok'); else E.remove(); }).catch(e => { console.warn(id, e); if (id === 'tp' && window.__wtNo) window.__wtNo(E); else E.remove(); }); }, MORE = '<span class="lvB">상세보기 ›</span>', esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
     fill('nwM', async (E, name, url) => {
       const T = await N.month(name); if (T.length < 2) return false; E.style.gridTemplateColumns = `repeat(${T.length},1fr)`;
       E.innerHTML = T.map(t => `<a href="${url(t.k)}" data-c="이번 달 / ${{ pop: '주민', fee: '관리비', price: '거래' }[t.k]}"><small>${t.t}</small><b>${t.b}</b><small>${t.s}</small>${MORE}</a>`).join(''); return true;
