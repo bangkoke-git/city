@@ -1,7 +1,7 @@
 /* 소개 페이지의 링크 복사와 통계. 방문은 지도와 같은 방법(sims/clk/head.html)으로 GoatCounter에 보냄: 한 기기에서 같은 것은 8시간에 한 번, 이 컴퓨터를 뺀다고 정한 기기(skipgc)와 시험용 주소는 안 셈.
    단추는 data-c 글자가 '소개 페이지 / …'로 쌓임 */
 (() => {
-  const K = 'city-gc', H = 288e5, PG = /\/aca\//.test(location.pathname) ? '학원 페이지' : '소개 페이지';   // 학원 상권·학원 페이지(city/aca/)는 이름을 따로 셈
+  const K = 'city-gc', H = 288e5, PG = /\/aca\//.test(location.pathname) ? '학원 페이지' : /\/fac\//.test(location.pathname) ? '모아보기 페이지' : '소개 페이지';   // 학원 상권·학원 페이지(city/aca/)는 이름을 따로 셈
   let CAME = false; try { CAME = !!localStorage.getItem(K); } catch (e) {}   // 이번 방문을 적기 전에 읽음
   /* 들어온 주소도 꼬리표도 없을 때의 이름(2026-12-25 사용자): 앱 이름 → 새로고침 → 전에 온 기기(즐겨찾기·주소창 등) → 첫 방문. 지도(clk/head.html)와 소개 페이지(apt/p.js)에 똑같은 글자로 둠, 고치면 둘 다 */
   const where = (came => {

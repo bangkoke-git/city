@@ -1,0 +1,41 @@
+/* 시설 모아보기 페이지(page_fac.py). 기본 모양은 apt/p.css */
+[hidden]{display:none!important}
+.go{margin-bottom:12px}
+.ch{display:flex;flex-wrap:wrap;gap:8px 6px}
+.ch+h2{margin-top:18px}
+.ch button{min-height:44px;border:0;border-radius:99px;padding:0 14px;background:#edf0f4;color:#3d434b;font-size:15px}
+.ch small{display:inline;margin-left:5px;color:inherit;font-size:13px;font-weight:700}
+.ch [aria-pressed=true]{background:#1d4f91;color:#fff}
+#ls .so{margin:0 0 6px}
+.fa>li{border-top:1px solid #e2e6ec}
+.fa>li:first-child{border-top:0}
+.fa summary{display:flex;align-items:center;gap:8px;min-height:62px;padding:9px 2px;list-style:none;cursor:pointer}
+.fa summary::-webkit-details-marker{display:none}
+.fa summary span{flex:1;min-width:0}
+.fa summary b{font-size:16px;line-height:1.35}
+.fa summary small{font-size:13.5px}
+.fa summary::after{content:"";flex:none;width:8px;height:8px;margin:-4px 4px 0 2px;border:solid #5c626b;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fa [open] summary::after{margin-top:4px;transform:rotate(-135deg)}
+.fa summary:focus-visible{outline:3px solid #e8912d;outline-offset:-2px;border-radius:8px}
+.fa dl{padding:2px 12px;border-radius:10px;background:#f5f7fa}
+.fa dt{flex-basis:92px;font-size:14px}
+.fa dd{font-size:15px}
+.fa .go{margin:10px 0 14px}
+.go .b{flex-wrap:wrap;text-align:center}
+.go .b small{flex:1 0 100%;margin:0;color:#fff;font-size:12.5px;line-height:1.4}
+.t{flex:none;border-radius:99px;padding:3px 10px;background:#e8ebef;color:#3d434b;font-size:13px;font-style:normal;font-weight:700;line-height:1.5;white-space:nowrap}
+.t.p,.t.d{background:#e3edf9;color:#1d4f91}
+.t.s{background:#fff0c2;color:#5c4300}
+.t.j{background:#d5eff4;color:#07424d}
+.t.o{background:#ffe3e3;color:#a31515}
+/* 소아과의 지금 상태: 지도 이름표와 같은 색 */
+.t.on{background:#237a36;color:#fff}
+.t.soon{background:#b93a08;color:#fff}
+.t.nap{background:#ffdf80;color:#453100}
+.t.pre{background:#1864ab;color:#fff}
+.t.off{background:#565c64;color:#fff}
+#em{margin:12px 0 4px;font-size:15px}
+.ot{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ot a{display:flex;align-items:center;min-height:50px;padding:6px 12px;border-radius:12px;background:#f0f4fa;font-weight:700;font-size:15px;text-decoration:none}
+/* 대표 사진은 이름표가 잘리지 않게 전체를 보임 */
+figure img{height:auto;aspect-ratio:1200/630;max-height:44vh;object-position:50% 0}

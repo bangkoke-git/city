@@ -5,11 +5,12 @@
 - python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
 - 등수와 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
 - 학원 상권과 학원 소개 페이지(aca/)는 page_aca.py. 사진 찍을 곳과 sitemap.xml은 여기서 함께
+- 소아과·유치원·돌봄센터·학교 모아보기(fac/)는 page_fac.py
 - 날짜만 바뀐 페이지는 7일 동안 다시 쓰지 않음(저장소가 날마다 백여 개씩 바뀌지 않게)
 - 사진을 다시 찍으면 파일 이름의 날짜가 바뀜(카카오톡·네이버가 옛 사진을 기억하기 때문)
 """
 import datetime as dt, glob, hashlib, html, json, math, os, re, sys
-import page_aca
+import page_aca, page_fac
 
 BASE = 'https://bangkoke-git.github.io/city/'
 SITE = '옥정·회천신도시·양주역세권 3D 지도'   # 지도의 제목과 같게(sims/og_patch.py)
@@ -220,8 +221,8 @@ def shell(title, desc, url, img, alt, body, ld='', hide=False):   # hide = 검�
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{up}../okjeong/icon-192.png">
 <link rel="stylesheet" href="{css}p.css?{v('p.css')}">
-{f'<link rel="stylesheet" href="{up}a.css?{v("../aca/a.css")}">' + chr(10) if sub == 'aca' else ''}<script defer src="{css}p.js?{v('p.js')}"></script>
-{f'<script defer src="{up}a.js?{v("../aca/a.js")}"></script>' + chr(10) if 'class="ch"' in body else ''}{f'<script defer src="{up}live.js?{v("live.js")}"></script>' + chr(10) if 'id="lv"' in body else ''}{ld}</head>
+{f'<link rel="stylesheet" href="{up}a.css?{v("../aca/a.css")}">' + chr(10) if sub == 'aca' else f'<link rel="stylesheet" href="{up}f.css?{v("../fac/f.css")}">' + chr(10) if sub == 'fac' else ''}<script defer src="{css}p.js?{v('p.js')}"></script>
+{f'<script defer src="{up}a.js?{v("../aca/a.js")}"></script>' + chr(10) if 'class="ch"' in body and sub == 'aca' else f'<script defer src="{up}f.js?{v("../fac/f.js")}"></script>' + chr(10) if sub == 'fac' else ''}{f'<script defer src="{up}live.js?{v("live.js")}"></script>' + chr(10) if 'id="lv"' in body else ''}{ld}</head>
 <body>
 {body}
 </body>
@@ -309,11 +310,11 @@ def page(p, L, I, F, P, D, A, AC):
     return shell(title, desc, f'{BASE}apt/{slug}/', f'apt/img/{img}.jpg', name + ' 3D', body, '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n')
 
 
-def listing(L, I, F, ac):
+def listing(L, I, F, ac, fac):
     G = {}
     for p in L:
         G.setdefault(p['area'], []).append(p)
-    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n'
+    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n' + fac
     for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍지구', '삼숭동', '양주역 둘레'):
         q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
         if q:
@@ -348,11 +349,17 @@ def academy_data():
     return page_aca.Data(load('okjeong/aca.json'), table(s, r'\[\["[^"]+",\[[-\d.e,]+\],"[a-z0-9]+"\]'), area), [(f[0], f[2], f[3]) for f in table(s, r'\[\["[^"\]]+","아파트",-?[\d.]+') if f[1] == '학교']
 
 
+def facility_data(SCH):   # 학교 숫자 = 지도의 S 표
+    s = open('okjeong/index.html', encoding='utf-8').read()
+    return page_fac.data(lambda f: load(f'okjeong/{f}.json'), table(s, r'\{"옥정초등학교":\['), SCH, area)
+
+
 def main():
     L, (AC, SCH) = places(), academy_data()
+    FC = facility_data(SCH)
     if '--need' in sys.argv:
         want = set(sys.argv[sys.argv.index('--need') + 1:])
-        J = page_aca.need(AC, want)
+        J = {**page_aca.need(AC, want), **page_fac.need(FC, want)}
         print(json.dumps({**{p['slug']: int(p['plan']) for p in L if p['slug'] in want or not photo(p['slug'])}, **J}, ensure_ascii=False, separators=(',', ':')))
         return
     get = lambda f: load(f'okjeong/{f}.json')
@@ -366,9 +373,9 @@ def main():
     L = [p for p in L if photo(p['slug'])]
     save(f'{OUT}/live.js', live())
     new = {p['slug'] for p in L if save(f'{OUT}/{p["slug"]}/index.html', page(p, L, I, F, P, D, A, AC))}
-    top = save(f'{OUT}/index.html', listing(L, I, F, len(AC.L)))
+    top = save(f'{OUT}/index.html', listing(L, I, F, len(AC.L), page_fac.links(FC)))
     put = lambda title, desc, url, img, alt, body, ld=None, hide=False: shell(title, desc, url, img, alt, body, '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n' if ld else '', hide)
-    acs = page_aca.make(AC, [{**p, 'img': photo(p['slug'])} for p in L if not p['plan']], SCH, far, put, save)
+    acs = page_aca.make(AC, [{**p, 'img': photo(p['slug'])} for p in L if not p['plan']], SCH, far, put, save) + page_fac.make(FC, len(AC.L), put, save)
     old = dict(re.findall(r'<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>', open('sitemap.xml', encoding='utf-8').read())) if os.path.exists('sitemap.xml') else {}
     today, rows = NOW.strftime('%Y-%m-%d'), []
     for u, ch in [(BASE + 'okjeong/', 0), (BASE + 'apt/', top), *((f'{BASE}apt/{p["slug"]}/', p['slug'] in new) for p in L), *acs]:
