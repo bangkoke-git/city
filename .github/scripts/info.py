@@ -8,7 +8,7 @@
 - 자료에 없는 값은 칸을 아예 안 만듦(화면에서 빠짐). 받다가 실패하면 지난 값을 그대로 둠
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
-import concurrent.futures as cf, datetime, hashlib, http.cookiejar, io, json, math, os, random, re, sys, urllib.parse, urllib.request, zipfile
+import concurrent.futures as cf, csv, datetime, hashlib, http.cookiejar, io, json, math, os, random, re, sys, urllib.parse, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fee
 from steady import MISS, report
@@ -56,6 +56,7 @@ def company(t):
 def kapt(code):
     b = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusBassInfoV6', kaptCode=code))
     WHERE[code] = where(code, b)
+    ROAD[code] = road((b.get('doroJuso') or '').partition('양주시')[2])
     try:
         d = fee.item(fee.call('AptBasisInfoServiceV6', 'getAphusDtlInfoV6', kaptCode=code))
     except fee.ApiError as e:   # 자세한 정보만 없는 단지가 있음
@@ -97,6 +98,34 @@ BOOK = {'라피아노 스위첸 양주옥정 1단지': ['11400', '890-1'], '라�
         '센트럴휴티스': ['11600', '928-2'], '진산블루시엘': ['11600', '928-9']}   # K-apt에 없는 단지의 [법정동 번호, 땅 번호…]. K-apt에 올라오면 그쪽 값이 먼저
 
 WHERE = {}   # 단지코드 → where(). kapt()가 채움(같은 자료를 두 번 묻지 않게)
+ROAD = {}   # {단지코드: 길 이름과 번호}, 임대 종류를 LH 목록과 맞춤
+
+
+def road(t):
+    """주소에서 길 이름과 건물 번호만: '경기도 양주시 회천중앙로 282(덕계동)' → '회천중앙로282' """
+    m = re.search(r'([가-힣]+\d*(?:로|길)(?:\d+번?길)?)\s*(\d+(?:-\d+)?)', t or '')
+    return m.group(1) + m.group(2) if m else ''
+
+
+def leases():
+    """임대 종류: {길 이름과 번호: '국민임대' …}. 한국토지주택공사_전국 LH아파트 단지정보(공공데이터포털 15080989, 해마다 새로 올라옴). 새 LH 임대 단지는 다음 목록에 실리면 저절로 구분됨.
+    민간 임대는 단지마다 종류를 알려 주는 공개 자료가 없어 rent_map.json에 한 줄씩(없으면 화면에 '임대'로만)"""
+    pk = '15080989'
+    ua = {'User-Agent': 'Mozilla/5.0', 'Referer': f'https://www.data.go.kr/data/{pk}/fileData.do'}
+    o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    get = lambda u: o.open(urllib.request.Request(u, headers=ua), timeout=60).read()
+    d = re.search(rf"fn_fileDataDown\('{pk}', '(uddi:[^']+)'", get(ua['Referer']).decode()).group(1)
+    a = re.search(r'"atchFileId"\s*:\s*"([^"]+)"', get('https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?' + urllib.parse.urlencode({'publicDataPk': pk, 'publicDataDetailPk': d, 'atchFileId': '', 'fileDetailSn': '1'})).decode()).group(1)
+    b = get(f'https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={a}&fileDetailSn=1')
+    out = {}
+    for r in csv.DictReader(io.StringIO(b.decode('utf-8-sig' if b[:3] == b'\xef\xbb\xbf' else 'cp949', 'replace'))):
+        k = road((r.get('주소') or '').partition('양주시')[2]) if ' 양주시' in (r.get('주소') or '') and r.get('임대유형') == '건설임대' else ''
+        t = [{'공공임대(10년)': '10년 공공임대', '공공임대(5년)': '5년 공공임대'}.get(q, q) for q in (r.get('주택유형') or '').split('+') if '임대' in q and q != '임대상가' or q == '행복주택']
+        if k and t:
+            out[k] = '·'.join(t)
+    if len(out) < 15:
+        raise ValueError('LH 단지 목록이 너무 적음')
+    return out
 
 
 def where(code, b):
@@ -240,7 +269,7 @@ def main():
     at, pos = spots(), places()
     old, PLACE, SC = {key(k): v for k, v in cur['names'].items()}, {'st', 'st2', 'sc', 'near', 'pick'}, {'sc', 'near', 'pick'}
     new = {n: {} for n in {**{n: 0 for n in pos}, **{n: 0 for n in want if key(n) not in {key(p) for p in pos}}}}
-    PLAN, plans = {'pn', 'pm', 'ph', 'pg', 'pt', 'pr'}, {key(k): p for k, p in plan.items()}
+    PLAN, plans = {'pn', 'pm', 'po', 'ph', 'pg', 'pt', 'pr'}, {key(k): p for k, p in plan.items()}
     code = {key(n): w[0] for n, w in want.items()}
     got, miss, lost, bad = {}, 0, False, set()
     if up:
@@ -281,20 +310,33 @@ def main():
         sold = {key(k) for k, r in json.load(open('okjeong/deal.json', encoding='utf-8'))['rank'].items() if r[0][0][2]}   # 1년 동안 매매 신고가 있던 단지
     except Exception:
         sold = set()
+    kinds = json.load(open(os.path.join(fee.HERE, 'rent_map.json'), encoding='utf-8'))
+    try:
+        lh = leases()
+    except Exception as e:   # 지난 종류를 그대로
+        print('LH 임대 단지 목록 못 받음', type(e).__name__)
+        lh = {}
     for n, v in new.items():
         o = old.get(key(n), {})
         g = got.get(code.get(key(n), key(n)))
         v.update({**{k: x for k, x in o.items() if k not in PLACE and k not in PLAN}, **(g or {})})   # 이번에 빠진 칸은 지난 값
         if not v.get('rent') or key(n) in sold:   # 분양으로 바뀐 단지는 K-apt가 늦게 고칠 수 있어 매매 신고가 있으면 임대가 아님
             v.pop('rent', None)
+            v.pop('rk', None)
         p = plans.get(key(n), {})
         if p.get('n') and not v.get('n'):
             v['pn'] = p['n']
             if p.get('m'):
                 v['pm'] = p['m']
+            if p.get('of'):   # 한 단지 안의 오피스텔(아파트 세대수와 따로): {n 실, b 동, s 전용㎡, r 방}
+                v['po'] = p['of']
         if p.get('ty'):   # 예상 관리비·인구(지도 near/block.html의 est). 입주한 뒤에도 실제 자료가 나올 때까지 쓰므로 세대수와 상관없이 남김
             v['pt'] = p['ty']
             v.update({a: p[b] for a, b in (('ph', 'heat'), ('pg', 'hs'), ('pr', 'rent')) if p.get(b)})
+        if v.get('rent') or v.get('pr'):   # 임대 종류(국민임대, 행복주택, 민간임대 …)
+            rk = kinds['names'].get(n) or lh.get(ROAD.get(code.get(key(n), ''), '')) or o.get('rk')
+            if rk:
+                v['rk'] = rk
         if n not in pos:
             continue
         lon, lat = pos[n]
@@ -312,7 +354,7 @@ def main():
             if n in NEAR:
                 v['sc'], v['pick'] = [NEAR[n]], 1
     mid = {k: v for k, v in json.load(open(os.path.join(fee.HERE, 'mid_map.json'), encoding='utf-8')).items() if k != '_'}   # 중학군: 배정 초등학교로 지원할 수 있는 중학교를 찾음(지도의 단지 창·학교 창, page.py)
-    head = {'zone': date, 'zid': zid, 'day': cur.get('day', '') if miss else day, 'v': cur.get('v', '') if lost else hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:8], 'mid': mid}   # 하나라도 못 받았으면 다음 차례에 다시. v = 받는 코드의 지문: 받는 법을 고쳐서 달라진 값을 '바뀐 점수'로 세지 않게(score_log.js)
+    head = {'zone': date, 'zid': zid, 'day': cur.get('day', '') if miss else day, 'v': cur.get('v', '') if lost else hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:8], 'mid': mid, 'rk': {k: t for k, t in kinds['mean'].items() if any(k in (v.get('rk') or '').split('·') for v in new.values())}}   # 하나라도 못 받았으면 다음 차례에 다시. v = 받는 코드의 지문: 받는 법을 고쳐서 달라진 값을 '바뀐 점수'로 세지 않게(score_log.js)
     new = {**head, 'names': {n: v for n, v in new.items() if v}}
     print(json.dumps(new, ensure_ascii=False))
     print('채워진 칸', {k: sum(k in v for v in got.values()) for k in ('n', 'pk', 'heat', 'tel', 'fac', 'bc')}, '/', len(got), '단지')
