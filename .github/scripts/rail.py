@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """1호선 양주역·덕계역·덕정역의 하루 시간표 → okjeong/rail.json (rail.yml, 일주일에 한 번). 출처 = 국토교통부 TAGO 지하철정보(공공데이터포털, 비밀값 DATA_GO_KR_KEY)
-{ at: 받은 날, s: { 역: { w|h: { U|D: [[그 역을 떠나는 때 초(자정 뒤는 86400을 더함), 종착역, 들어오는 때 초, 0 · 1 이 역에서 떠남 · 2 이 역이 끝], …] } } }, r: { U|D: [[역, 역, 들어온 때부터 다음 역에 들어올 때까지 초], …] } }
+{ at: 받은 날, hol: [쉬는 날](hosp.json에서), s: { 역: { w|h: { U|D: [[그 역을 떠나는 때 초(자정 뒤는 86400을 더함), 종착역, 들어오는 때 초, 0 · 1 이 역에서 떠남 · 2 이 역이 끝], …] } } }, r: { U|D: [[역, 역, 들어온 때부터 다음 역에 들어올 때까지 초], …] } }
 w 평일, h 토·일·공휴일(토요일 자료는 따로 없음). U 북쪽(덕정·소요산·연천), D 남쪽(서울·인천)"""
 import collections, datetime, json, os, statistics, sys, time, urllib.parse, urllib.request
 KEY = os.environ.get('DATA_GO_KR_KEY', '').strip()
@@ -69,10 +69,14 @@ def main():
             out['r'][way].append([a, b, round(statistics.median(D)), min(D), max(D), len(D)])
     print(out['r'])
     try:
+        out['hol'] = json.load(open(os.path.join(os.path.dirname(OUT), 'hosp.json'), encoding='utf-8'))['hol']   # kid.py가 해마다 받는 공휴일
+    except (OSError, ValueError, KeyError):
+        out['hol'] = []
+    try:
         old = json.load(open(OUT, encoding='utf-8'))
     except (OSError, ValueError):
         old = {}
-    if old.get('s') == out['s'] and old.get('r') == out['r'] and (datetime.date.fromisoformat(out['at']) - datetime.date.fromisoformat(old['at'])).days < 27:
+    if all(old.get(k) == out[k] for k in ('s', 'r', 'hol')) and (datetime.date.fromisoformat(out['at']) - datetime.date.fromisoformat(old['at'])).days < 27:
         print('바뀐 것 없음')
         return 0   # 같은 시간표면 한 달에 한 번만 받은 날을 새로 적음
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

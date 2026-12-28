@@ -1,6 +1,6 @@
 /* 양주 3D 지도의 1호선 실시간 열차 중계 서버(Cloudflare Worker + Durable Object). 올리는 법 = .github/scripts/rail_up.py(열쇠는 서버의 비밀값으로만).
    서울시 '실시간 열차 위치정보'(OA-12601)는 http로만, 열쇠가 있어야, 하루 1,000번까지라서 지도에서 바로 못 부름 → 여기서 한 번 물은 답을 모두가 나눠 씀.
-   답 { now: 지금(초), at: 마지막으로 받은 때(초), ok: 1 받음 · 0 못 받음, why: 'night' 운행 끝 · 'cap' 하루 치를 다 씀 · 'err' 서울시 응답 없음, t: [[열차 번호, 역, 방향 0 북쪽·1 남쪽, 종착, 상태 0 진입·1 도착·2 출발·3 앞 역 출발, 그때(초), 급행 1, 막차 1], …] } */
+   답 { now: 지금(초), at: 마지막으로 받은 때(초), ok: 1 받음 · 0 못 받음, why: 'night' 운행 끝 · 'cap' 하루 치를 다 씀 · 'err' 서울시 응답 없음, t: [[열차 번호, 역, 방향 0 북쪽·1 남쪽, 종착, 상태 0 진입·1 도착·2 출발·3 앞 역 출발, 그때(초), 급행 1, 막차 1], …], nx: 다음에 물어볼 때까지 쉴 초 } */
 import { DurableObject } from "cloudflare:workers";
 const NEAR = new Set(["회룡", "의정부", "가능", "녹양", "양주", "덕계", "덕정", "지행", "동두천중앙", "보산", "동두천", "소요산"]);   // 양주 둘레만 보냄
 const HOT = { 0: ["녹양", "양주", "덕계", "덕정"], 1: ["지행", "덕정", "덕계", "양주"] };                                          // 지도에 보이거나 곧 들어올 열차
@@ -15,10 +15,10 @@ export class Rail extends DurableObject {
   }
   async go() {
     const now = Date.now(), k = new Date(now + UTC9), d = k.toISOString().slice(0, 10), hm = k.getUTCHours() * 100 + k.getUTCMinutes(); if (this.c.d !== d) this.c = { d, n: 0 };
-    if (hm >= 100 && hm < 450) return { now: Math.round(now / 1000), at: 0, ok: 0, why: "night", t: [] };
+    if (hm >= 100 && hm < 450) return { now: Math.round(now / 1000), at: 0, ok: 0, why: "night", t: [], nx: 120 };
     const g = this.gap(k); if (!this.p && now - Math.max(this.m ? this.m.at * 1000 : 0, this.last || 0) >= g * 1000) { this.last = now; this.p = this.ask(now).finally(() => { this.p = null; }); }
     if (this.p) await this.p;
-    const m = this.m, old = !m || Date.now() / 1000 - m.at > 240; return { now: Math.round(Date.now() / 1000), at: m ? m.at : 0, ok: old ? 0 : 1, why: old ? this.c.n >= CAP ? "cap" : "err" : "", t: old ? [] : m.t };
+    const m = this.m, old = !m || Date.now() / 1000 - m.at > 240; return { now: Math.round(Date.now() / 1000), at: m ? m.at : 0, ok: old ? 0 : 1, why: old ? this.c.n >= CAP ? "cap" : "err" : "", t: old ? [] : m.t, nx: Math.ceil(Math.max(5, Math.min(120, this.gap(k) - (Date.now() - (this.last || 0)) / 1000))) + 1 };
   }
   async ask(now) {
     this.c.n++; this.ctx.storage.put("c", this.c);
