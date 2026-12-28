@@ -23,32 +23,30 @@ def go(path, cut=1500, **q):
 
 
 import concurrent.futures as cf
-def tago(p, **q):
-    u = 'https://apis.data.go.kr/1613000/' + p + '?' + urllib.parse.urlencode({'serviceKey': KEY, '_type': 'json', 'numOfRows': 200, 'pageNo': 1, **q})
-    try:
-        with urllib.request.urlopen(u, timeout=20) as f: b = f.read().decode()
-    except urllib.error.HTTPError as e: b = str(e.code)
-    except Exception as e: b = type(e).__name__  # noqa: BLE001
-    print('## tago', p, q, len(b), b.replace(KEY, '***')[:1500], flush=True)
-tago('BusRouteInfoInqireService/getRouteNoList', cityCode=31260, routeNo='1100')
-tago('BusRouteInfoInqireService/getRouteAcctoThrghSttnList', cityCode=31260, routeId='GGB235000085')
-IDS = """117 133 66 73 602 599 948 967 860 1240 1491 541 48 392 409 1042 1041 243 244 139 146 568 107 211 394 108 115 1004 1755 549 901 744 747 595 597 1015 1602 688 868 876 877 885 887 660 767 603 577 576 78 1120 1663 1603 539 1052 519 86 81 83 79 848 391 410 1029 1030 242 245""".split()
-def arr(k):
-    c, b = ask('busarrivalservice/v2/getBusArrivalListv2', stationId='235' + k.zfill(6))
-    try: L = json.loads(b)['response'].get('msgBody', {}).get('busArrivalList', [])
-    except Exception: return k, c, b[:200]  # noqa: BLE001
-    L = L if isinstance(L, list) else [L]
-    return k, c, [[r['routeName'], r['routeId'], r['routeTypeCd'], r['routeDestName'], r['staOrder'], r['turnSeq'], r['flag'], r['locationNo1'], r['predictTimeSec1'], r['remainSeatCnt1'], r['vehId1'], r['locationNo2'], r['predictTimeSec2'], r['remainSeatCnt2'], r['vehId2']] for r in L if str(r['routeTypeCd']) in ('11', '12', '14', '16', '17', '21', '22', '41', '42', '43', '51', '52', '53') or str(r['routeName']).startswith('서울')]
-R = {}
-with cf.ThreadPoolExecutor(6) as ex:
-    for k, c, L in ex.map(arr, IDS):
-        print('A', k, c, json.dumps(L, ensure_ascii=False))
-        if isinstance(L, list):
-            for r in L: R[r[1]] = r[0]
-print('R', json.dumps(R, ensure_ascii=False))
+M, O = ['235000092', '235000085', '235000115', '235000104'], ['235000118', '235000123', '235000131', '235000120', '235000103', '233000371', '233000373', '235000127', '109000002']
+last, n = {}, {'loc': 0, 'arr': 0}
 def loc(i):
-    c, b = ask('buslocationservice/v2/getBusLocationListv2', routeId=i)
-    try: x = json.loads(b)['response']; return i, c, x['msgHeader'], x.get('msgBody', {}).get('busLocationList', [])
-    except Exception: return i, c, b[:200], []  # noqa: BLE001
-with cf.ThreadPoolExecutor(4) as ex:
-    for i, c, h, L in ex.map(loc, R): print('L', i, R[i], c, json.dumps(h, ensure_ascii=False), json.dumps([[r['stationSeq'], r['stationId'], r['stateCd'], r['remainSeatCnt'], r['crowded'], r['lowPlate'], r['plateNo'], r['vehId'], r['taglessCd']] for r in (L if isinstance(L, list) else [L])], ensure_ascii=False))
+    n['loc'] += 1
+    try:
+        x = json.loads(ask1('buslocationservice/v2/getBusLocationListv2', routeId=i))['response']; L = x.get('msgBody', {}).get('busLocationList', []); return i, x['msgHeader']['queryTime'][11:21], L if isinstance(L, list) else [L]
+    except Exception as e: return i, type(e).__name__, None  # noqa: BLE001
+def arr(k):
+    n['arr'] += 1
+    try:
+        x = json.loads(ask1('busarrivalservice/v2/getBusArrivalListv2', stationId=k))['response']; return k, x['msgHeader']['queryTime'][11:21], [[r['routeId'], r['staOrder'], r['vehId1'], r['locationNo1'], r['predictTimeSec1'], r.get('stateCd1'), r['remainSeatCnt1'], r['vehId2'], r['locationNo2'], r['predictTimeSec2']] for r in x['msgBody']['busArrivalList'] if str(r['routeTypeCd']) in ('11', '14') and r['vehId1']]
+    except Exception as e: return k, type(e).__name__, None  # noqa: BLE001
+def ask1(path, **q):
+    u = 'https://apis.data.go.kr/6410000/' + path + '?' + urllib.parse.urlencode({'serviceKey': KEY, 'format': 'json', **q})
+    with urllib.request.urlopen(u, timeout=12) as f: return f.read().decode('utf-8', 'replace')
+t0 = time.time(); k = 0
+with cf.ThreadPoolExecutor(8) as ex:
+    while time.time() - t0 < 33 * 60:
+        t = time.time(); J = M + (O[:5] if k % 2 == 0 else O[5:]); A = ex.map(arr, ['235000860', '235000599'] if k % 2 == 0 else [])
+        for i, q, L in ex.map(loc, J):
+            if L is None: print('E', i, q); continue
+            for r in L:
+                v = (r['stationSeq'], r['stationId'], r['stateCd'], r['remainSeatCnt'])
+                if last.get((i, r['vehId'])) != v: last[(i, r['vehId'])] = v; print('V', q, i, r['vehId'], *v, r['crowded'], r['lowPlate'], sep=' ')
+        for a in A: print('P', a[0], a[1], json.dumps(a[2], separators=(',', ':')))
+        print('T', time.strftime('%H:%M:%S', time.gmtime(time.time() + 32400)), k, flush=True); k += 1; time.sleep(max(0, 30 - (time.time() - t)))
+print('N', n)
