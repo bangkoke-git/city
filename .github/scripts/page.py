@@ -4,6 +4,7 @@
 - 새 단지: 할 일 없음. 지도에 올라가면 page.yml이 3D 사진을 찍고(page_shot.js) 페이지를 만듦. 시세·관리비가 나중에 들어오면 다음 날 저절로 붙음
 - python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
 - 등수와 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
+- '✏️ 수정 요청'은 지도에서 그 아파트(학원) 창을 열고 제보 창까지 띄움(주소의 fix=1, 지도의 deep/block.html)
 - 학원 상권과 학원 소개 페이지(aca/)는 page_aca.py. 사진 찍을 곳과 sitemap.xml은 여기서 함께
 - 소아과·유치원·돌봄센터·학교 모아보기(fac/)는 page_fac.py
 - 날짜만 바뀐 페이지는 7일 동안 다시 쓰지 않음(저장소가 날마다 백여 개씩 바뀌지 않게)
@@ -271,7 +272,7 @@ def page(p, L, I, F, P, D, A, AC):
     near = sorted((q for q in L if q is not p and photo(q['slug'])), key=lambda q: math.hypot(q['x'] - p['x'], q['z'] - p['z']))[:4]
     ty = (F.get(k) or {}).get('ty') or []
     title = f'{name} | ' + ('실거래가·배정 초등학교·세대수' if T else '분양권 실거래가·세대수' if V else '세대수·배정 초등학교' if any(t == '세대수' for t, _, _ in R) else '3D 지도·배정 초등학교' if any('초등' in t for t, _, _ in R) else '3D 지도')
-    body = f'''<header><a href="../" data-c="전체 목록 보기">양주 아파트 목록</a></header>
+    body = f'''<header><a href="../" data-c="전체 목록 보기">양주 아파트 목록</a><a class="fx" href="../../okjeong/#apt={slug}&amp;tab=info&amp;fix=1" data-c="수정 요청">✏️ 수정 요청</a></header>
 <main>
 <h1>{esc(name)}</h1>
 <p class="w">{esc(where)}{f' <em>{stage}</em>' if stage else ''}<span id="vw" data-n="{esc(name)}" data-s="{slug}"></span></p>
