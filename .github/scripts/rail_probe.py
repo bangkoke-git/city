@@ -1,67 +1,25 @@
-# 1호선 실시간 자료 시험(시험용, main에 합치지 않음). 키와 주소, 오류 원문은 찍지 않음
-import json, os, time, urllib.request, urllib.error
-from urllib.parse import quote, unquote, urlencode
+# 1호선 덕계~덕정 구간을 14분 지켜보기(시험용, main에 합치지 않음). 키와 주소, 오류 원문은 찍지 않음
+import json, os, time, urllib.request
+from urllib.parse import quote
 from datetime import datetime, timedelta, timezone
-KST = timezone(timedelta(hours=9))
-S = os.environ.get('SEOUL_SUBWAY_KEY', '').strip()
-D = unquote(os.environ.get('DATA_GO_KR_KEY', '').strip())
-NORTH = ['연천', '전곡', '청산', '소요산', '동두천', '보산', '동두천중앙', '지행', '덕정', '덕계', '양주', '녹양', '가능', '의정부']
-now = lambda: datetime.now(KST).replace(tzinfo=None)
-def get(u):
+KST = timezone(timedelta(hours=9)); S = os.environ.get('SEOUL_SUBWAY_KEY', '').strip()
+WATCH = {'녹양', '양주', '덕계', '덕정', '지행'}; ST = {'0': '진입', '1': '도착', '2': '출발', '3': '전역출발'}
+seen = {}; bad = 0; end = time.time() + 14 * 60
+while time.time() < end:
+    t = datetime.now(KST).replace(tzinfo=None)
     try:
-        with urllib.request.urlopen(u, timeout=20) as r: b = r.read()
-    except urllib.error.HTTPError as e: return None, f'HTTP {e.code}'
-    except Exception as e: return None, type(e).__name__
-    try: return json.loads(b), 'ok'
-    except Exception: return None, f'JSON 아님({len(b)}바이트)'
-def seoul(kind, last):
-    d, why = get(f'http://swopenapi.seoul.go.kr/api/subway/{quote(S, safe="")}/json/{kind}/0/200/{quote(last)}')
-    if d is None: return [], why
-    m = d.get('errorMessage') or d
-    return d.get('realtimePositionList') or d.get('realtimeArrivalList') or [], f"{m.get('code')} {str(m.get('message')).replace(S, '***')} total={m.get('total')}"
-print('키 있음:', 'SEOUL', bool(S), len(S), '/ DATA', bool(D))
-prev = {}
-for n in range(5):
-    if n: time.sleep(35)
-    L, why = seoul('realtimePosition', '1호선')
-    t = now(); print(f'\n== 위치 {n+1}회 {t:%H:%M:%S} {why} 열차 {len(L)}')
-    if n == 0 and L: print('항목:', sorted(L[0]))
-    lag = []
-    cur = {}
-    for x in L:
-        try: a = (t - datetime.strptime(x['recptnDt'], '%Y-%m-%d %H:%M:%S')).total_seconds()
-        except Exception: a = None
-        if a is not None: lag.append(a)
-        cur[x['trainNo']] = (x['statnNm'], x['trainSttus'], x['recptnDt'])
-        if any(x['statnNm'].split('(')[0] == k for k in NORTH):
-            print(' ', x['statnNm'], '상하행', x['updnLine'], '종착', x['statnTnm'], '번호', x['trainNo'], '상태', x['trainSttus'], '급행', x.get('directAt'), '막차', x.get('lstcarAt'), x['recptnDt'], '늦음', a, '초')
-    if lag: lag.sort(); print('늦음 초: 최소', lag[0], '가운데', lag[len(lag)//2], '최대', lag[-1])
-    if prev: print('앞과 견줌: 자리·상태 바뀜', sum(k in prev and prev[k][:2] != v[:2] for k, v in cur.items()), '시각만 바뀜', sum(k in prev and prev[k][:2] == v[:2] and prev[k][2] != v[2] for k, v in cur.items()), '그대로', sum(prev.get(k) == v for k, v in cur.items()))
-    prev = cur
-    if n in (0, 3):
-        for s in ['양주', '덕계', '덕정', '의정부']:
-            A, why = seoul('realtimeStationArrival', s)
-            print(f'-- 도착 {s} {why} 줄 {len(A)}')
-            for x in A[:8]: print('   ', x.get('subwayId'), x.get('updnLine'), x.get('trainLineNm'), '| barvlDt', x.get('barvlDt'), '|', x.get('arvlMsg2'), '|', x.get('arvlMsg3'), '| arvlCd', x.get('arvlCd'), x.get('btrainNo'), x.get('recptnDt'))
-print('\n== TAGO')
-def tago(ops, **q):
-    why = ''
-    for base in ops:
-        d, why = get('https://apis.data.go.kr/1613000/' + base + '?' + urlencode({'serviceKey': D, '_type': 'json', 'numOfRows': 300, 'pageNo': 1, **q}))
-        r = (d or {}).get('response') or {}
-        if r.get('header'):
-            b = r.get('body') or {}; i = (b.get('items') or {})
-            i = i.get('item', []) if isinstance(i, dict) else []
-            return (i if isinstance(i, list) else [i]), f"{base.split('/')[0]} {r['header'].get('resultCode')} {r['header'].get('resultMsg')} total={b.get('totalCount')}"
-        print('  ', base, why, list((d or {}).keys()))
-    return [], why
-for s in ['양주', '덕계', '덕정', '의정부']:
-    I, why = tago(['SubwayInfo/GetKwrdFndSubwaySttnList', 'SubwayInfoService/getKwrdFndSubwaySttnList'], subwayStationName=s)
-    print('역', s, why, [(i.get('subwayStationId'), i.get('subwayStationName'), i.get('subwayRouteName')) for i in I])
-    for i in I:
-        if i.get('subwayStationName') not in (s, s + '역') or '1호선' not in str(i.get('subwayRouteName')): continue
-        for day in ('01', '02', '03'):
-            for ud in 'UD':
-                T, why = tago(['SubwayInfo/GetSubwaySttnAcctoSchdulList', 'SubwayInfoService/getSubwaySttnAcctoSchdulList'], subwayStationId=i['subwayStationId'], dailyTypeCode=day, upDownTypeCode=ud)
-                T.sort(key=lambda x: str(x.get('depTime')))
-                print('  시간표', s, day, ud, why, '받음', len(T), [(x.get('arrTime'), x.get('depTime'), x.get('endSubwayStationNm')) for x in T[:2] + T[-2:]], '종착', sorted({str(x.get('endSubwayStationNm')) for x in T}))
+        with urllib.request.urlopen(f'http://swopenapi.seoul.go.kr/api/subway/{quote(S, safe="")}/json/realtimePosition/0/200/{quote("1호선")}', timeout=15) as r: L = json.loads(r.read()).get('realtimePositionList') or []
+    except Exception as e: L = []; print(t.strftime('%H:%M:%S'), type(e).__name__, flush=True)
+    bad += not L
+    if L:
+        cur = {x['trainNo']: x for x in L}
+        for k, x in cur.items():
+            v = (x['statnNm'], x['trainSttus'])
+            if v != seen.get(k) and x['statnNm'].split('(')[0] in WATCH:
+                a = datetime.strptime(x['recptnDt'], '%Y-%m-%d %H:%M:%S')
+                print(t.strftime('%H:%M:%S'), k, '북쪽행' if x['updnLine'] == '0' else '남쪽행', x['statnTnm'], '|', x['statnNm'], ST.get(x['trainSttus'], x['trainSttus']), a.strftime('%H:%M:%S'), '본 때까지', int((t - a).total_seconds()), '초', flush=True)
+        for k, v in seen.items():
+            if k not in cur and v[0] in WATCH: print(t.strftime('%H:%M:%S'), k, '목록에서 사라짐, 마지막', v)
+        seen = {k: (x['statnNm'], x['trainSttus']) for k, x in cur.items()}
+    time.sleep(20)
+print('빈 답', bad)

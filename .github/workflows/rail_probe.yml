@@ -8,10 +8,9 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/rail_probe.py
         env:
           SEOUL_SUBWAY_KEY: ${{ secrets.SEOUL_SUBWAY_KEY }}
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
