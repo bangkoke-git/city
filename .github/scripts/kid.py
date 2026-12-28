@@ -450,6 +450,9 @@ def daycare(old, bld):
     L = list({i.get('stcode') or i['crname']: i for i in sorted(L, key=lambda i: i.get('datastdrdt') or '')}.values())   # 같은 곳이 두 번 오면 새 줄만
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
+    if TEST:   # 시험 가지: 어떤 칸이 오는지 기록에 찍음(공개 자료, 대표자·원장 이름은 뺌)
+        KS = sorted({k for i in L for k in i}); print('CKEYS', json.dumps(KS)); KS = [k for k in KS if not re.search('rep|name$|nm$', k) or k in ('crname', 'crtypename', 'crstatusname')]
+        print('CCOLS', json.dumps(KS)); [print('CROW', json.dumps([i.get(k, '') for k in KS], ensure_ascii=False)) for i in L]
     see = lambda k: dict(collections.Counter(str(i.get(k) or '')[:12] for i in L).most_common(4))
     print(f'  받은 줄 {len(L)}', {k: see(k) for k in ('crstatusname', 'crabldt', 'crtypename')}, [(i.get('la'), i.get('lo')) for i in L[:2]])
     day = lambda v: re.sub(r'\D', '', v or '')
