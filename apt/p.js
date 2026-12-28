@@ -32,6 +32,9 @@
   const tick = setInterval(stay, 1000);
   document.addEventListener('visibilitychange', () => { at = performance.now(); });
   if (pc) { addEventListener('blur', () => { stay(); away = true; }); addEventListener('focus', () => { at = performance.now(); away = false; }); }
+  /* 점수를 못 받으면 도는 표시를 글로 바꿈(2026-12-28). live.js가 실패하면 바로 부르고, live.js를 아예 못 받았거나 답이 없으면 20초 뒤에. 그 뒤에라도 점수가 나오면 live.js가 이 자리를 점수로 채움 */
+  const no = window.__wtNo = E => { const w = E.querySelector('.wt'); if (!w) return; w.textContent = '점수를 불러오지 못했어요. 잠시 뒤 페이지를 다시 열어 주세요.'; E.classList.add('ok'); };
+  setTimeout(() => { for (const i of ['tp', 'lv']) { const E = document.getElementById(i); if (E) no(E); } }, 20000);
   const c = document.getElementById('cp');
   if (c) c.addEventListener('click', async () => {
     const u = document.querySelector('link[rel=canonical]').href; let ok = false;
