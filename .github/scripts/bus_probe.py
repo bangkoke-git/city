@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""시험용(합치기 전에 지움): 급행을 넣은 시간표를 받아 그대로 찍음"""
-import json, os, subprocess, sys
-H = os.path.dirname(os.path.abspath(__file__)); r = subprocess.run([sys.executable, os.path.join(H, 'rail.py')]); print('끝', r.returncode)
-print('JSON ' + open(os.path.join(H, '../../okjeong/rail.json'), encoding='utf-8').read())
+"""시험용(합치기 전에 지움): 광역버스 중계 서버를 처음 올리고 답을 봄"""
+import os, subprocess, sys
+print('끝', subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bus_up.py')]).returncode)

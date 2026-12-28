@@ -1,0 +1,21 @@
+# 이 이름이 그대로 메일 제목이 됨. 초록색(성공)이면 아직 안 다 쓴 것이고 메일도 안 감 (cap.py)
+name: 지하철 하루 조회 횟수를 다 썼어요
+on:
+  schedule:
+    - cron: '7,37 0-15,20-23 * * *'   # 한국 시간 05시~다음 날 01시, 30분마다
+  workflow_dispatch:
+    inputs:
+      test: { description: '1을 넣으면 시험 메일을 보냄', default: '' }
+permissions: {}
+jobs:
+  cap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github/scripts }
+      - run: python3 .github/scripts/cap.py rail
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TEST: ${{ inputs.test }}
