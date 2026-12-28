@@ -1,0 +1,16 @@
+name: 광역버스 자료 시험
+on:
+  push:
+    branches: [claude/project-thread-9ysb9l]
+    paths: ['.github/scripts/bus_probe.py']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/bus_probe.py || true
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
