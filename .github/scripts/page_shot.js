@@ -1,4 +1,4 @@
-// 단지 소개 페이지에 쓸 3D 사진 찍기 (page.yml이 새 단지에만 부름): node page_shot.js '{"prugio":0,"hca3":1}'   값 1 = 예정지(위에서 바로 내려다봄)
+// 단지 소개 페이지에 쓸 3D 사진 찍기 (page.yml이 새 단지와 모습이 바뀐 단지에만 부름): node page_shot.js '{"prugio":0,"hca3":1}'   값 0 = 완성 모습, 1 = 예정지(위에서 바로 내려다봄), 2 = 공사장. 0이 아닌 것은 apt/img/look.json에 적어 두어, 모습이 바뀌면 page.py가 다시 찍게 함
 // 저장소의 지도(okjeong/)를 그대로 띄워 단지마다 한 장 → apt/img/<짧은 이름>.<날짜>.jpg(1200x630) + .s.jpg(480x252). 통계 서버 등 바깥 주소는 three.js 말고 모두 막음
 // 학원 페이지(page_aca.py)의 사진은 이름이 'aca/…'이고 값이 {b: 건물이나 상권 상자 [x, z, 가로 반, 세로 반, 각, 높이, 0, 기울기], k: 거리 배수, t: 표시에 쓸 글, c: 표시 색(없으면 분홍), s: 작은 사진도} → aca/img/<이름>.<날짜>.jpg. 표시는 지도의 분홍 표시(aca/block.html의 #acPin)와 같은 뜻
 // 이름이 'aca/all'이면 지도를 띄우지 않고, 상권 사진을 한 장에 모아 전체 목록의 대표 사진을 만듦 {n: 학원 수, L: [[상권 짧은 이름, 이름]]} → aca/img/all.<학원 수>.jpg
@@ -26,10 +26,11 @@ async function sum({ n, L }) {   // 위 줄 넷, 아래 줄 나머지. 이름은
   await p.route('**/*', r => { const u = r.request().url(); if (u.startsWith(U)) return r.continue(); if (!u.endsWith('/three.min.js')) return r.abort(); return process.env.THREE ? r.fulfill({ body: fs.readFileSync(process.env.THREE), contentType: 'text/javascript' }) : r.continue(); });
   await p.addInitScript(() => { window.__noLoop = true; });
   await p.goto(U + 'index.html', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__sim && window.__sim.ready, null, { timeout: 120000 }); await p.evaluate(() => window.__sim.ready());
+  await p.waitForFunction(() => window.__mtOK !== undefined, null, { timeout: 30000, polling: 200 }).catch(() => console.log('먼 산이 안 들어와 산 없이 찍음'));   // 먼 산은 몇 초 늦게 들어와, 기다리지 않으면 첫 몇 곳의 뒤가 빈 초록 땅으로 찍힘
   for (const [s, plan] of part) {
     const D = s.startsWith('aca/') ? 'aca/img' : OUT, f0 = s.replace('aca/', '');
     if (!await p.evaluate(([s, plan]) => { if (plan.b) { const v = window.__kid.view(plan.b, { top: innerHeight * 0.95, up: 0.8 }); window.__sim.view(v.tx, v.tz, v.dist * plan.k, v.ph, 0); return true; } const a = window.__apt.list.find(a => a[1] === s); if (!a) return false;
-      const V = plan ? [0.58, 0, 1] : a[5] ? [0.85, 0.5, 1.25] : a[6] && Math.max(a[6][0], a[6][1]) <= 75 ? [0.65, 0.5, 1.15] : [0.95, 0.5, 0.95];   // [기울기, 방향, 거리 배수] 예정지 / 공사장 / 작은 단지(앞 건물에 가리지 않게 더 위에서) / 보통
+      const V = plan === 1 ? [0.58, 0, 1] : plan === 2 ? [0.85, 0.5, 1.25] : a[6] && Math.max(a[6][0], a[6][1]) <= 75 ? [0.65, 0.5, 1.15] : [0.95, 0.5, 0.95];   // [기울기, 방향, 거리 배수] 예정지 / 공사장 / 작은 단지(앞 건물에 가리지 않게 더 위에서) / 보통
       const v = window.__apt.view(a); window.__sim.view(v.tx, v.tz, v.dist * V[2], V[0], V[1]); return true; }, [s, plan])) { console.log(s, '지도에 없음'); bad++; continue; }
     let ok = false; for (let i = 0; i < 600 && !(ok && i > 8); i++) { ok = await p.evaluate(() => { for (let q = 0; q < 6; q++) window.__sim.tick(0.03); return window.__region.idle(); }); await p.waitForTimeout(20); }
     if (!ok) { console.log(s, '다 지어지지 않아 건너뜀'); bad++; continue; }
@@ -38,6 +39,7 @@ async function sum({ n, L }) {   // 위 줄 넷, 아래 줄 나머지. 이름은
       return [[1200, 630, j.b ? 0.7 : 0.8], [480, 252, 0.72]].slice(0, j.b && !j.s ? 1 : 2).map(([w, h, q], i) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); if (!i) pin(g); return k.toDataURL('image/jpeg', q).split(',')[1]; }); }, plan);
     for (const f of fs.readdirSync(D)) if (new RegExp(`^${f0}\\.\\d+\\.(s\\.)?jpg$`).test(f)) fs.unlinkSync(path.join(D, f));
     d.forEach((x, i) => fs.writeFileSync(`${D}/${f0}.${DAY}${i ? '.s' : ''}.jpg`, Buffer.from(x, 'base64'))); console.log(s, 'ok');
+    if (D === OUT) { const K = `${OUT}/look.json`, k = JSON.parse(fs.readFileSync(K, 'utf8')); if (plan) k[s] = plan; else delete k[s]; fs.writeFileSync(K, JSON.stringify(k, null, 1) + '\n'); }
   }
   await b.close(); }
   for (const [s, j] of FAC) { const b = await chromium.launch(LAUNCH); try {

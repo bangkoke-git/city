@@ -2,7 +2,8 @@
 """단지별 소개 페이지 만들기 (하루 한 번, 그리고 지도를 게시할 때, GitHub Actions) → apt/<짧은 이름>/index.html, apt/index.html(전체 목록), sitemap.xml
 자료: 지도의 바로가기 표와 이름 검색 목록(okjeong/index.html), info.json·deal.json·fee.json·pop.json. 새로 받는 것은 없음.
 - 새 단지: 할 일 없음. 지도에 올라가면 page.yml이 3D 사진을 찍고(page_shot.js) 페이지를 만듦. 시세·관리비가 나중에 들어오면 다음 날 저절로 붙음
-- python3 page.py --need [짧은 이름 …]: 사진이 없는 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 1이면 예정지}
+- 예정지·공사장이 완성 모습으로 바뀐 단지: 할 일 없음. 사진을 찍은 때의 모습(apt/img/look.json)과 지금 지도의 모습이 다르면 다시 찍음
+- python3 page.py --need [짧은 이름 …]: 사진이 없거나 모습이 바뀐 단지(또는 다시 찍을 단지)를 사진 찍는 순서로 내보냄 {짧은 이름: 모습 0 완성, 1 예정지, 2 공사장}
 - 등수와 점수: 여기서 셈하지 않고, 지도에 든 점수 코드를 떼어 apt/live.js를 만듦(틀 = page_live.js). 페이지를 열 때마다 방문자 화면에서 최신 자료로 계산
 - '✏️ 수정 요청'은 지도에서 그 아파트(학원) 창을 열고 제보 창까지 띄움(주소의 fix=1, 지도의 deep/block.html)
 - 학원 상권과 학원 소개 페이지(aca/)는 page_aca.py. 사진 찍을 곳과 sitemap.xml은 여기서 함께
@@ -48,6 +49,11 @@ def day(d):
     return f'{d[:4]}.{int(d[4:6])}.{int(d[6:])}.'   # 휴대폰 표 한 칸에 한 줄로
 
 
+def look(a):
+    """지도에 그려진 모습: 0 완성, 1 예정지, 2 공사장. 바로가기 표에서 공사장은 높이가 50이고, 완성 모습으로 바꾸면 실제 높이를 적음"""
+    return 1 if '예정' in a[0] else 2 if a[5] and a[6][2] == 50 else 0
+
+
 def area(x, z):
     """목록 묶음. 지도 자리(화면 m)로 나눔"""
     if x > -2200 and z > 2000:
@@ -70,7 +76,7 @@ def places():
         if SKIP.search(a[0]):
             continue
         al = [t for t in alias.get(a[0], []) if key(t) != key(a[0])]
-        out.append({'name': a[0], 'slug': a[1], 'x': a[2], 'z': a[3], 'site': bool(a[5]), 'plan': '예정' in a[0], 'area': area(a[2], a[3]), 'dong': D.get(key(a[0]), ''), 'alias': [t for i, t in enumerate(al) if key(t) not in map(key, al[:i])]})
+        out.append({'name': a[0], 'slug': a[1], 'x': a[2], 'z': a[3], 'site': bool(a[5]), 'plan': '예정' in a[0], 'look': look(a), 'area': area(a[2], a[3]), 'dong': D.get(key(a[0]), ''), 'alias': [t for i, t in enumerate(al) if key(t) not in map(key, al[:i])]})
     return out
 
 
@@ -360,8 +366,9 @@ def main():
     FC = facility_data(SCH)
     if '--need' in sys.argv:
         want = set(sys.argv[sys.argv.index('--need') + 1:])
+        was = load(f'{OUT}/img/look.json')   # 완성되지 않은 모습으로 찍은 사진만 적혀 있음. page_shot.js가 찍을 때마다 고침
         J = {**page_aca.need(AC, want), **page_fac.need(FC, want)}
-        print(json.dumps({**{p['slug']: int(p['plan']) for p in L if p['slug'] in want or not photo(p['slug'])}, **J}, ensure_ascii=False, separators=(',', ':')))
+        print(json.dumps({**{p['slug']: p['look'] for p in L if p['slug'] in want or not photo(p['slug']) or p['look'] != was.get(p['slug'], 0)}, **J}, ensure_ascii=False, separators=(',', ':')))
         return
     get = lambda f: load(f'okjeong/{f}.json')
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
