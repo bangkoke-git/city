@@ -86,6 +86,7 @@ def hospital(old, bld):
 HOSP = {'양주예쓰병원': '양주예쓰병원', '드림365소아청소년과': '드림365소아청소년과의원', '더플러스24의원': '더플러스24의원'}   # 지도 이름표: 정부 자료의 이름. 새 병원은 여기에 한 줄 + 지도에 같은 이름의 이름표(SD.tag)
 HOUT = 'okjeong/hosp.json'
 KOUT = 'okjeong/kinder.json'
+DOUT = 'okjeong/daycare.json'
 HU = 'https://apis.data.go.kr/B552657/HsptlAsembySearchService/'
 
 
@@ -266,7 +267,7 @@ def hosp(ped, baby, bld, A={}):
     return sorted(out, key=lambda r: (-r[7], -r[8], r[0])), TODAY
 
 
-def keep(old, bld, L):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현원] → kid.json 줄
+def keep(old, bld, L, at={}):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현원] → kid.json 줄. at = {이름: (x, z)} 자료의 좌표가 틀린 곳
     base = lambda n: re.sub(r'^공립|\s', '', n)   # '공립 해밀어린이집' = '해밀어린이집'
     was = {base(r[0]): r for r in old}; out = []
     for n, tel, la, lo, t, c, u in L:
@@ -274,7 +275,9 @@ def keep(old, bld, L):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현�
             x, z = place(float(la), float(lo)); b = near(bld, x, z)
         except ValueError:
             x = z = None; b = 0
-        if base(n) in was:   # 자리와 건물은 손으로 맞춰 둔 것을 그대로
+        if n in at:
+            x, z = at[n]; b = near(bld, x, z)
+        elif base(n) in was:   # 자리와 건물은 손으로 맞춰 둔 것을 그대로
             _, _, x, z, b = was[base(n)][:5]
         if x is None or inside(x, z):
             out.append([n, tel, x, z, b, t, c, u])
@@ -450,15 +453,52 @@ def daycare(old, bld):
     L = list({i.get('stcode') or i['crname']: i for i in sorted(L, key=lambda i: i.get('datastdrdt') or '')}.values())   # 같은 곳이 두 번 오면 새 줄만
     if '--raw' in sys.argv:
         print(len(L), sorted(L[0]) if L else ''); print(json.dumps([[i.get(k) for k in ('crname', 'crtypename', 'crstatusname', 'crtelno', 'craddr', 'crcapat', 'crchcnt', 'la', 'lo')] for i in L], ensure_ascii=False))
-    if TEST:   # 시험 가지: 어떤 칸이 오는지 기록에 찍음(공개 자료, 대표자·원장 이름은 뺌)
-        KS = sorted({k for i in L for k in i}); print('CKEYS', json.dumps(KS)); KS = [k for k in KS if not re.search('rep|name$|nm$', k) or k in ('crname', 'crtypename', 'crstatusname')]
-        print('CCOLS', json.dumps(KS)); [print('CROW', json.dumps([i.get(k, '') for k in KS], ensure_ascii=False)) for i in L]
     see = lambda k: dict(collections.Counter(str(i.get(k) or '')[:12] for i in L).most_common(4))
     print(f'  받은 줄 {len(L)}', {k: see(k) for k in ('crstatusname', 'crabldt', 'crtypename')}, [(i.get('la'), i.get('lo')) for i in L[:2]])
     day = lambda v: re.sub(r'\D', '', v or '')
     L = [i for i in L if not re.search('폐지|휴지', i.get('crstatusname') or '') and not '19000101' < day(i.get('crabldt')) <= TODAY]   # 쉬거나 문 닫은 곳은 뺌
-    out = keep(old, bld, [(i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집', i.get('crtelno') or '', *sorted((i.get('la') or '', i.get('lo') or ''), key=lambda v: v.startswith('12')), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L])
+    name = lambda i: i['crname'] if i['crname'].endswith('어린이집') else i['crname'] + '어린이집'
+    phone = lambda i: '' if re.match(r'01\d', re.sub(r'\D', '', i.get('crtelno') or '')) else i.get('crtelno') or ''   # 휴대폰 번호는 개인 번호일 수 있어 적지 않음(창에는 어린이집정보공개포털에서 찾으라고 나옴)
+    out = keep(old, bld, [(name(i), phone(i), *sorted((i.get('la') or '', i.get('lo') or ''), key=lambda v: v.startswith('12')), i.get('crtypename') or '', num(i.get('crcapat')), num(i.get('crchcnt'))) for i in L], day_at(L, name))
+    A = {re.sub(r'^공립|\s', '', name(i)): i for i in L}
+    D = [dayrow(r, A[re.sub(r'^공립|\s', '', r[0])]) for r in out if r[2] is not None]
+    if len(D) >= 100:
+        json.dump({'at': TODAY, 'c': D}, open(DOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(f'어린이집 창 {len(D)}곳')
     return out, TODAY
+
+
+DAY_AT = {   # 자료의 좌표가 틀린 어린이집: 이름: (주소가 이렇게 시작할 때만, x, z). 주소가 바뀌면 저절로 안 씀. 동 자리는 지도의 그 동
+    '시온어린이집': ('덕계로 100 1707동', -3045, 645), '선재꼬마어린이집': ('덕계로 111 1802동', -3138, 811),   # 좌표가 단지로 옮기기 전 자리(백석읍 쪽)로 남아 있음
+    '공립 고운빛어린이집': ('회천중앙로 340', -2983, -302)}   # 좌표가 서울시청으로 적힘. 회천중앙로의 짝수 쪽 새 단지 가운데 입주한 곳은 회천중앙역 로제비앙 그랜드센텀뿐이라 그 단지 한가운데로(동 자리는 어림)
+NOWHERE = ('37.566470', '126.977963')   # 자리를 모르는 곳에 정부 자료가 넣어 두는 좌표(서울시청)
+
+
+def day_at(L, name):
+    out = {}; road = lambda i: re.sub(r'^경기도? 양주시\s*', '', i.get('craddr') or '')
+    for i in L:
+        n, f = name(i), DAY_AT.get(name(i))
+        if f and road(i).startswith(f[0]):
+            out[n] = f[1:]
+        elif (i.get('la'), i.get('lo')) == NOWHERE:   # 같은 주소의 가게 자리가 있으면 그것으로
+            p = addr().get(way(i.get('craddr')))
+            if p:
+                out[n] = place(*p)
+            print('  어린이집 자리가 자료에 없음:', n, road(i), '→', out.get(n))
+    return out
+
+
+AGES = ('00', '01', '02', '03', '04', '05', 'm2', 'm5', 'sp')   # 만 0~5세 반, 영아 섞인 반, 유아 섞인 반, 특수반
+
+
+def dayrow(r, i):
+    """daycare.json의 한 줄 = 어린이집 창(지도의 분홍 이름표, sch/block.html의 openD)과 순위: [이름, 갈래, 전화, 주소, 정원, 다니는 아이, x, z, 건물 높이, 문 연 날, 하는 일(일반·야간연장형…), 홈페이지,
+    [아이 수: AGES 차례], [대기: 만 0~5세, 6세 넘음] 또는 null(안 적힌 곳), 보육교사, 특수교사, 일하는 사람 모두, [근속 %: 1년 안, 1~2년, 2~4년, 4~6년, 6년 넘음] 또는 null, 보육실 수, 보육실 넓이 ㎡, 놀이터 수, CCTV 수].
+    자료에 없는 것: 통학차량·여는 시간·보육료. 반 수(class_cnt)는 아이보다 반이 많은 곳이 100곳 넘게 나와(등록만 해 둔 반까지 센 듯) 안 씀. 대표자 이름은 받아도 적지 않음"""
+    v = lambda k: num(i.get(k)) or 0; f = lambda k: float(i[k]) if re.fullmatch(r'\d+(\.\d+)?', i.get(k) or '') else 0
+    home = i.get('crhome') or ''; Y = [f(f'em_cnt_{k}y') for k in (0, 1, 2, 4, 6)]
+    return [r[0], r[5], r[1], re.sub(r'\s+', ' ', re.sub(r'^경기도? 양주시\s*', '', i.get('craddr') or '')).strip(), r[6] or 0, r[7] or 0, round(r[2]), round(r[3]), round(r[4][5]) if r[4] else 0, re.sub(r'\D', '', i.get('crcnfmdt') or ''), i.get('crspec') or '',
+            home if re.match(r'https?://[\w.-]+\.\w+', home) and 'cyworld' not in home else '', [v('child_cnt_' + k) for k in AGES],
+            [v('ew_cnt_' + k) for k in (*AGES[:6], 'm6')] if i.get('ew_cnt_tot') else None, v('em_cnt_a2'), v('em_cnt_a3'), v('chcrtescnt'), Y if 99 < sum(Y) < 101 else None, v('nrtrroomcnt'), f('nrtrroomsize'), v('plgrdco'), v('cctvinstlcnt')]
 
 
 if __name__ == '__main__':

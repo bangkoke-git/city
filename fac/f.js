@@ -22,8 +22,8 @@ if (typeof module !== 'undefined') module.exports = pd; else (() => {
     let n = 0; for (const l of L) { l.hidden = !!a && l.dataset.a !== a || !!k && !(k === 'now' ? l.dataset.now : l.dataset.k.split(' ').includes(k)); n += !l.hidden; }
     const p = $('#ar [aria-pressed=true]'), q = $('#ki [aria-pressed=true]'), t = b => b.firstChild.textContent;
     H.textContent = `${[a && t(p), k && t(q)].filter(Boolean).join(', ')} ${H.dataset.n} ${n}곳`.trim(); $('#em').hidden = !!n;
-    /* 지도도 고른 동네에서 열리고, 학교는 고른 종류만 */
-    M.setAttribute('href', href.replace(/at=-?\d+,-?\d+/, 'at=' + p.dataset.at) + (/#ov=sch/.test(href) && k ? '&lv=' + k : ''));
+    /* 지도도 고른 동네에서 열리고, 학교와 어린이집은 고른 종류만 */
+    M.setAttribute('href', href.replace(/at=-?\d+,-?\d+/, 'at=' + p.dataset.at) + (/#ov=(sch|day)/.test(href) && k ? '&lv=' + k : ''));
   };
   const pick = (box, f) => $$(box + ' button').forEach(b => b.addEventListener('click', () => { $$(box + ' button').forEach(o => o.setAttribute('aria-pressed', o === b)); f(b); show(); }));
   pick('#ar', b => { a = b.dataset.a; }); pick('#ki', b => { k = b.dataset.k; });

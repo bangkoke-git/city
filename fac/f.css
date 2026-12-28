@@ -26,6 +26,9 @@
 .t{flex:none;border-radius:99px;padding:3px 10px;background:#e8ebef;color:#3d434b;font-size:13px;font-style:normal;font-weight:700;line-height:1.5;white-space:nowrap}
 .t.p,.t.d{background:#e3edf9;color:#1d4f91}
 .t.s{background:#fff0c2;color:#5c4300}
+.t.dg{background:#e3edf9;color:#1d4f91}
+.t.dm{background:#ffe3ee;color:#8a1c49}
+.t.dh{background:#fbeccb;color:#5c4300}
 .t.j{background:#d5eff4;color:#07424d}
 .t.o{background:#ffe3e3;color:#a31515}
 /* 소아과의 지금 상태: 지도 이름표와 같은 색 */

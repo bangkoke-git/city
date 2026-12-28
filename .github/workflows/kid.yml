@@ -33,7 +33,7 @@ jobs:
           CHILDCARE_KEY: ${{ secrets.CHILDCARE_KEY }}
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
-        run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json .github/scripts/aca_fee.json .github/miss
+        run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json okjeong/daycare.json .github/scripts/aca_fee.json .github/miss
       - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
         if: steps.run.outputs.alert
         env:
