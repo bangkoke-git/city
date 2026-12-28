@@ -1,52 +1,25 @@
 #!/usr/bin/env python3
-"""시험용(올리기 전에 지움): 경기도 버스 자료가 오는지"""
-import json, os, time, urllib.error, urllib.parse, urllib.request
-KEY = os.environ.get('DATA_GO_KR_KEY', '').strip()
-
-
-def ask(path, **q):
-    u = 'https://apis.data.go.kr/6410000/' + path + '?' + urllib.parse.urlencode({'serviceKey': KEY, 'format': 'json', **q})
-    for n in range(3):
-        try:
-            with urllib.request.urlopen(u, timeout=20) as f:
-                return f.status, f.read().decode('utf-8', 'replace').replace(KEY, '***')
-        except urllib.error.HTTPError as e:
-            return e.code, e.read().decode('utf-8', 'replace').replace(KEY, '***')[:300]
-        except Exception as e:  # noqa: BLE001
-            r = type(e).__name__
-            time.sleep(3)
-    return r, ''
-
-
-def go(path, cut=1500, **q):
-    t = time.time(); c, b = ask(path, **q); print('##', path, q, c, round(time.time() - t, 2), 's', len(b)); print(b[:cut], flush=True); return b
-
-
-import concurrent.futures as cf
-M, O = ['235000092', '235000085', '235000115', '235000104'], ['235000118', '235000123', '235000131', '235000120', '235000103', '233000371', '233000373', '235000127', '109000002']
-last, n = {}, {'loc': 0, 'arr': 0}
-def loc(i):
-    n['loc'] += 1
+"""시험용(올리기 전에 지움): 1호선 급행을 시간표에서 가려낼 수 있는지. 급행은 녹양·가능에 안 서므로 양주에 있고 녹양에 없는 열차 = 급행"""
+import json, os, sys, time, urllib.parse, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rail
+hm = lambda s: f'{s // 3600 % 24:02d}:{s // 60 % 60:02d}'
+r = rail.ask('MTRKR1106', '01', 'U'); print('RAW', json.dumps(r[:2] if r else r, ensure_ascii=False))
+G = {}
+for code, nm in (('MTRKR1107', '양주'), ('MTRKR1108', '녹양'), ('MTRKR1109', '가능'), ('MTRKR1110', '의정부')):
+    for day in ('01', '03'):
+        for w in 'UD':
+            L = rail.ask(code, day, w) or []; time.sleep(.6)
+            G[nm, day, w] = sorted([rail.sec(a.get('depTime')) or rail.sec(a.get('arrTime')), str(a.get('endSubwayStationNm') or '')] for a in L); print('N', nm, day, w, len(L), {str(a.get('subwayStationNm')) for a in L}, flush=True)
+for day in ('01', '03'):
+    for w in 'UD':
+        for o in ('녹양', '가능'):
+            s = 1 if w == 'D' else -1; ex = [(hm(t), d) for t, d in G['양주', day, w] if not any(e == d and 60 < s * (u - t) < 480 for u, e in G[o, day, w])]
+            print('EX', day, w, o, len(ex), json.dumps(ex, ensure_ascii=False))
+u = urllib.request.Request('https://yangju-rail.yangju3d.workers.dev/', headers={'Origin': 'https://bangkoke-git.github.io', 'User-Agent': 'Mozilla/5.0'})
+for _ in range(20):
     try:
-        x = json.loads(ask1('buslocationservice/v2/getBusLocationListv2', routeId=i))['response']; L = x.get('msgBody', {}).get('busLocationList', []); return i, x['msgHeader']['queryTime'][11:21], L if isinstance(L, list) else [L]
-    except Exception as e: return i, type(e).__name__, None  # noqa: BLE001
-def arr(k):
-    n['arr'] += 1
-    try:
-        x = json.loads(ask1('busarrivalservice/v2/getBusArrivalListv2', stationId=k))['response']; return k, x['msgHeader']['queryTime'][11:21], [[r['routeId'], r['staOrder'], r['vehId1'], r['locationNo1'], r['predictTimeSec1'], r.get('stateCd1'), r['remainSeatCnt1'], r['vehId2'], r['locationNo2'], r['predictTimeSec2']] for r in x['msgBody']['busArrivalList'] if str(r['routeTypeCd']) in ('11', '14') and r['vehId1']]
-    except Exception as e: return k, type(e).__name__, None  # noqa: BLE001
-def ask1(path, **q):
-    u = 'https://apis.data.go.kr/6410000/' + path + '?' + urllib.parse.urlencode({'serviceKey': KEY, 'format': 'json', **q})
-    with urllib.request.urlopen(u, timeout=12) as f: return f.read().decode('utf-8', 'replace')
-t0 = time.time(); k = 0
-with cf.ThreadPoolExecutor(8) as ex:
-    while time.time() - t0 < 33 * 60:
-        t = time.time(); J = M + (O[:5] if k % 2 == 0 else O[5:]); A = ex.map(arr, ['235000860', '235000599'] if k % 2 == 0 else [])
-        for i, q, L in ex.map(loc, J):
-            if L is None: print('E', i, q); continue
-            for r in L:
-                v = (r['stationSeq'], r['stationId'], r['stateCd'], r['remainSeatCnt'])
-                if last.get((i, r['vehId'])) != v: last[(i, r['vehId'])] = v; print('V', q, i, r['vehId'], *v, r['crowded'], r['lowPlate'], sep=' ')
-        for a in A: print('P', a[0], a[1], json.dumps(a[2], separators=(',', ':')))
-        print('T', time.strftime('%H:%M:%S', time.gmtime(time.time() + 32400)), k, flush=True); k += 1; time.sleep(max(0, 30 - (time.time() - t)))
-print('N', n)
+        for t in json.loads(urllib.request.urlopen(u, timeout=20).read())['t']:
+            if t[6]: print('LIVE', t[:4], hm(t[5] + 32400), '급행')
+    except Exception as e: print(type(e).__name__)
+    time.sleep(30)
