@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }   # 줄 서서 기다린 뒤에는 앞 작업이 저장한 것까지 받음. 없으면 score.json이 부딪혀 저장이 막힘(2026-12-28)
       - name: 새 단지 사진
         env:
           SHOOT: ${{ inputs.shoot }}
