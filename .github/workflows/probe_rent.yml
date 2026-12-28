@@ -1,0 +1,16 @@
+name: 임대 종류 자료 보기(시험)
+on:
+  push:
+    branches: [claude/project-thread-p1i850]
+    paths: ['.github/rail/probe_rent.py']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/rail/probe_rent.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
