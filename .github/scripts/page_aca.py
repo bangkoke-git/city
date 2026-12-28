@@ -205,7 +205,7 @@ def hub(D, shell):
 <h1>양주 학원 {n}곳 모아보기</h1>
 <p class="w">옥정·회천·덕정·고읍·삼숭동의 학원을 상가별로 모았어요.</p>
 <p class="cn">{''.join(f'<span class="k{" z" if k == "z" else ""}">{t} {c}곳</span>' for k, t, c in K)}</p>
-<p class="go"><a class="b" href="../okjeong/" data-c="지도로 보기">3D 지도로 보기</a></p>
+<p class="go"><a class="b" href="../okjeong/#ov=aca&amp;at=-1352,620,600&amp;tab=ov" data-c="지도로 보기">3D 지도에서 한눈에 보기</a><button type="button" data-c="링크 복사" id="cp">링크 복사</button></p>
 <section><h2>학원이 모인 상가 {len(D.T)}곳</h2>
 {cards(D, '')}</section>
 <section><h2>학원 이름으로 찾기</h2>
