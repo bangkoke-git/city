@@ -40,8 +40,8 @@ async function sum({ n, L }) {   // 위 줄 넷, 아래 줄 나머지. 이름은
     d.forEach((x, i) => fs.writeFileSync(`${D}/${f0}.${DAY}${i ? '.s' : ''}.jpg`, Buffer.from(x, 'base64'))); console.log(s, 'ok');
   }
   await b.close(); }
-  for (const [s, j] of FAC) {
-    const b = await chromium.launch(LAUNCH), p = await (await b.newContext({ viewport: { width: 800, height: 420 }, deviceScaleFactor: 1.5 })).newPage(); p.on('pageerror', e => { bad++; console.log('페이지 오류', e.message.slice(0, 200)); });
+  for (const [s, j] of FAC) { const b = await chromium.launch(LAUNCH); try {
+    const p = await (await b.newContext({ viewport: { width: 800, height: 420 }, deviceScaleFactor: 1.5 })).newPage(); p.on('pageerror', e => { bad++; console.log('페이지 오류', e.message.slice(0, 200)); });
     await p.route('**/*', r => { const u = r.request().url(); if (u.startsWith(U)) return r.continue(); if (!u.endsWith('/three.min.js')) return r.abort(); return process.env.THREE ? r.fulfill({ body: fs.readFileSync(process.env.THREE), contentType: 'text/javascript' }) : r.continue(); });
     await p.addInitScript(() => { const N = Date.now.bind(Date), d = Date.UTC(2026, 11, 29, 1) - N(); Date.now = () => N() + d; });
     // 주소로 들어온 사람과 똑같이 열어 다 지어질 때까지 기다림(시험용 멈춤 __noLoop로 찍으면 회천·고읍이 빈 땅으로, 점은 옛 자리로 나왔음)
@@ -51,7 +51,7 @@ async function sum({ n, L }) {   // 위 줄 넷, 아래 줄 나머지. 이름은
     await p.evaluate(([x, h, b]) => { document.querySelector('#ovB').style.cssText = 'visibility:hidden'; window.__glide({ ...window.__tpAt(), tx: x, tz: b - h * 0.42, dist: h / (2 * Math.tan(window.__feeG.cam.fov * Math.PI / 360)), ph: 0.06, th: 0 }); }, [(Math.min(...j.P.map(e => e[0])) + Math.max(...j.P.map(e => e[0]))) / 2, (Math.max(...j.P.map(e => e[1])) - Math.min(...j.P.map(e => e[1]))) / 0.64, Math.max(...j.P.map(e => e[1]))]); await p.waitForTimeout(1000); await still();
     await p.evaluate(j => { const c = document.createElement('style'); c.textContent = 'body>*:not(canvas):not(#c):not(#ovM):not(#facT){visibility:hidden!important}'; document.head.append(c); const e = document.createElement('div'); e.id = 'facT'; e.textContent = j.t; e.style.cssText = `position:fixed;z-index:99;left:50%;top:14px;transform:translateX(-50%);padding:6px 24px 9px;border:4px solid #fff;border-radius:22px;background:${j.c};color:#fff;font:800 34px/1.2 "Noto Sans CJK KR","Noto Sans KR","NanumGothic",sans-serif;white-space:nowrap`; document.body.append(e); }, j); await p.waitForTimeout(1500);
     const d = await p.screenshot({ type: 'jpeg', quality: 82 }), k = s.slice(4); fs.mkdirSync('fac/img', { recursive: true }); for (const f of fs.readdirSync('fac/img')) if (new RegExp(`^${k}\\.\\d+\\.jpg$`).test(f)) fs.unlinkSync('fac/img/' + f);
-    fs.writeFileSync(`fac/img/${k}.${j.n}.jpg`, d); console.log(s, 'ok'); await b.close();
-  }
+    fs.writeFileSync(`fac/img/${k}.${j.n}.jpg`, d); console.log(s, 'ok');
+  } catch (e) { bad++; console.log(s, '못 찍어 옛 사진을 그대로 둠', e.message.slice(0, 200)); } await b.close(); }   // 사진 하나 때문에 날마다 하는 갱신이 멈추지 않게
   srv.close(); if (SUM) await sum(SUM); console.log('사진', JOB.length, '곳, 문제', bad);
 })().catch(e => { console.error(e); process.exit(1); });
