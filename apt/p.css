@@ -67,6 +67,12 @@ td small{font-size:12px}
 .dgQ span{font-size:17px;font-weight:800;color:#8a4b00;white-space:nowrap}
 .dgQ i{display:inline-block;width:32px;margin-right:2px;border-radius:7px;background:#ffd84d;font-style:normal;text-align:center}
 .dgQ em{margin-left:6px;font-style:normal}
+/* 집값 영수증(2026-12-29): 까닭의 몫은 가려 둠 */
+.rcQ{border-style:dashed;border-color:#b98a3a;background:#fffaf0}
+.rcQ b,.rcQ ul{grid-column:1/-1}
+.rcQ ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;margin:7px 0 5px;padding:0;list-style:none;font-size:14px;letter-spacing:-.03em}
+.rcQ li{display:flex;align-items:center;justify-content:space-between;gap:4px;white-space:nowrap}
+.rcQ li i{width:auto;margin:0;padding:1px 5px;font-size:12.5px;font-weight:800;color:#6b4300}
 .dgQ small{grid-column:1/-1;font-size:14px;font-weight:700;color:#1d4f91}
 .flH{margin:18px 0 2px;font-size:16px}.flH small{display:inline;margin-left:4px}
 .flT th{width:46%;font-weight:400}.flT td{font-weight:700}.flT td+td{width:22%;font-weight:400;font-size:13px;color:#5c626b}
