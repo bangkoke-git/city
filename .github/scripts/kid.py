@@ -267,6 +267,35 @@ def hosp(ped, baby, bld, A={}):
     return sorted(out, key=lambda r: (-r[7], -r[8], r[0])), TODAY
 
 
+# ----- 병원·약국(okjeong/clinic.json, 2026-12-29 사용자 "병원·약국" 한눈에 보기. 지도는 sims/clin/block.html). 새로 문을 열거나 닫으면 저절로 -----
+# {at, c: [[이름, 종류 글자들(p 약국, n 내과, e 이비인후과, t 치과), 전화, x, z, 건물 높이, 주소, [월~일·공휴일 '0900-1800' 또는 '']]]}. 소아과는 hosp.json, 응급실은 er.json에 따로
+# 종류 = 이름에 그 과가 있거나, 이름에 다른 과가 없는 의원·병원이 그 과를 본다고 신고한 곳(이름이 '정형외과'인데 내과도 신고한 곳이 많아서)
+COUT, SOUT = 'okjeong/clinic.json', 'okjeong/shop.json'
+CKIND = {'n': ('D001', '내과', '내과'), 'e': ('D013', '이비인후과', '이비인후과'), 't': ('D026', '치과', '치과')}
+OTHER = re.compile('내과|소아|어린이|아동|외과|안과|피부|산부인|여성|비뇨|이비인후|정신|마음|재활|통증|신경|성형|치과|영상|한의|한방|요양|투석|항문|유외|맘|여의')
+GENERAL = re.compile('의원|병원|클리닉')
+
+
+def clinics(bld):
+    q = dict(Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1'); ok = lambda i: i.get('dutyAddr', '').startswith('경기도 양주시') and i.get('wgs84Lat') and i.get('wgs84Lon') and i.get('hpid'); M = {}; see = {}
+    def add(k, L):
+        for r in hosp(L, [], bld, addr())[0]:
+            e = M.setdefault((r[0], r[5]), [r[0], '', aca.tel(r[1]), round(r[2]), round(r[3]), round(r[4][5]) if r[4] else 0, r[5], r[6]]); e[1] += k
+    for k, (code, word, no) in CKIND.items():
+        A = [i for i in call(HU + 'getHsptlMdcncListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), **q, QD=code) if ok(i)]
+        L = [i for i in A if word in i['dutyName'] or k != 't' and not OTHER.search(i['dutyName']) and GENERAL.search(i['dutyName'])]
+        see[word] = [len(A), len(L), sorted(i['dutyName'] for i in A if i not in L)]; add(k, L)
+    P = [i for i in call('https://apis.data.go.kr/B552657/ErmctInsttInfoInqireService/getParmacyListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), **q) if ok(i)]
+    add('p', P); see['약국'] = len(P); C = sorted(M.values(), key=lambda r: (r[1], r[0])); n = {k: sum(k in r[1] for r in C) for k in 'pnet'}; print('병원·약국', n)
+    if TEST:
+        print('SEE', json.dumps(see, ensure_ascii=False)); print('CLINIC', json.dumps(C, ensure_ascii=False, separators=(',', ':')))
+    was = json.load(open(COUT, encoding='utf-8'))['c'] if os.path.exists(COUT) else []
+    for k in n:
+        if n[k] < max(3, sum(k in r[1] for r in was) * .7):
+            raise No(f'병원·약국이 갑자기 줄어 적지 않음({k} {n[k]}곳)')
+    json.dump({'at': TODAY, 'c': C}, open(COUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
+
 def keep(old, bld, L, at={}):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현원] → kid.json 줄. at = {이름: (x, z)} 자료의 좌표가 틀린 곳
     base = lambda n: re.sub(r'^공립|\s', '', n)   # '공립 해밀어린이집' = '해밀어린이집'
     was = {base(r[0]): r for r in old}; out = []
@@ -402,6 +431,8 @@ def life(old, bld):   # 거주 점수의 생활 편의: 마트·병원·약국·
     see = collections.Counter((i.get('indsMclsNm'), i.get('indsSclsNm')) for i in LIFE if re.search('소매|의|병|약|커피|카페|비알', (i.get('indsMclsNm') or '') + (i.get('indsSclsNm') or '')))
     print('  갈래', dict(collections.Counter(r[1] for r in out)))
     if os.environ.get('GITHUB_REF_NAME', 'main') != 'main':   # 시험 가지에서는 저장하지 않으므로 받은 것을 기록에 찍음(공개 자료)
+        c = collections.Counter((i.get('indsLclsNm'), i.get('indsMclsNm'), i.get('indsSclsNm'), i.get('indsSclsCd')) for i in LIFE); print('ALLKIND', json.dumps([[*k, v] for k, v in c.most_common()], ensure_ascii=False))
+        print('NAMES', json.dumps([[i.get('indsSclsNm'), i.get('bizesNm'), i.get('brchNm') or '', i.get('rdnmAdr') or '', *place(float(i['lat']), float(i['lon']))] for i in LIFE if re.search('빵|미용|세탁|편의점|반찬|치과|정육|안경|네일|꽃|문구|분식|피자|치킨|아이스|과일|채소|헬스|체력|애견|동물|반려|서점|철물|떡|피부|속눈썹|김밥', (i.get('indsMclsNm') or '') + (i.get('indsSclsNm') or '')) and inside(*place(float(i['lat']), float(i['lon'])))], ensure_ascii=False, separators=(',', ':')))
         print('LIFE', json.dumps(sorted(out), ensure_ascii=False, separators=(',', ':'))); print('KIND', see.most_common(70))
         print('SHOP', json.dumps(sorted([i.get('bizesNm'), i.get('brchNm') or '', i.get('indsSclsNm'), i.get('rdnmAdr') or '', life_kind(i), *place(float(i['lat']), float(i['lon']))] for i in LIFE if re.search('슈퍼마켓|대형마트|백화점', i.get('indsSclsNm') or '') or re.search('프레시|프레쉬|FRESH|GS수퍼|지에스리테일|더프레', (i.get('bizesNm') or '') + (i.get('brchNm') or ''))), ensure_ascii=False, separators=(',', ':')))
     return [list(r) for r in sorted(out)], TODAY
@@ -538,6 +569,11 @@ if __name__ == '__main__':
                 print('NOPED', json.dumps(nop, ensure_ascii=False)); print('HOSP', json.dumps(h, ensure_ascii=False, separators=(',', ':')))
         except No as e:
             print(f'병원 창: {e} → 앞 자료를 그대로 둠'); code = MISS
+    if not only or 'm' in only:
+        try:
+            clinics(bld)
+        except No as e:
+            print(f'병원·약국: {e} → 앞 자료를 그대로 둠'); code = MISS
     if json.dumps(D, ensure_ascii=False) != was and '--raw' not in sys.argv:
         json.dump(D, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('적음')
     sys.exit(code)
