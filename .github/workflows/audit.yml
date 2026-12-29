@@ -17,5 +17,3 @@ jobs:
           KINDER_KEY: ${{ secrets.KINDER_KEY }}
           NEIS_KEY: ${{ secrets.NEIS_KEY }}
           CHILDCARE_KEY: ${{ secrets.CHILDCARE_KEY }}
-      - uses: actions/upload-artifact@v4
-        with: { name: 'raw-${{ matrix.k }}', path: raw/, retention-days: 1, if-no-files-found: ignore }

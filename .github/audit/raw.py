@@ -1,8 +1,8 @@
 """숫자 점검용(2026-12-29, 끝나면 지움): 정부 자료를 원래 모습 그대로 받아 파일로. 우리 받는 코드(deal.py 등)를 쓰지 않고 따로 받음. 전화번호 칸은 버림. 인증키는 찍지 않음"""
-import concurrent.futures as cf, datetime, gzip, json, os, re, sys, time, urllib.parse, urllib.request
+import base64, lzma, concurrent.futures as cf, datetime, json, os, re, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 OUT = 'raw'; os.makedirs(OUT, exist_ok=True)
-UA = {'User-Agent': 'Mozilla/5.0', 'Accept': '*/*'}
+UA = {'User-Agent': 'Mozilla/5.0', 'Accept': '*/*', 'Origin': 'https://bangkoke-git.github.io', 'Referer': 'https://bangkoke-git.github.io/'}
 def key(env):
     return urllib.parse.quote(urllib.parse.unquote(os.environ[env].strip()), safe='')
 def get(u, tries=6, wait=40):
@@ -21,8 +21,9 @@ def get(u, tries=6, wait=40):
 def go(path, env='DATA_GO_KR_KEY', nm='serviceKey', **q):
     return get(f'{path}?{nm}={key(env)}&' + urllib.parse.urlencode(q))
 def save(n, d):
-    with gzip.open(f'{OUT}/{n}.json.gz', 'wt', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False)
-    print('저장', n, len(d), flush=True)
+    b = base64.b64encode(lzma.compress(json.dumps(d, ensure_ascii=False, separators=(',', ':')).encode())).decode()
+    print('저장', n, len(d), len(b), flush=True)
+    for i in range(0, len(b), 30000): print(f'B64 {n} {i // 30000:05d} {b[i:i + 30000]}', flush=True)
 def its(b):
     j = json.loads(b); j = j.get('response') or j.get('Response') or j; b = j.get('body') or j; it = b.get('items') or b.get('item') or []
     if isinstance(it, dict): it = it.get('item', it)
@@ -45,7 +46,7 @@ def deal():
         for f in cf.as_completed([ex.submit(one, q) for q in J]):
             try: (s, y), L, t = f.result(); D[f'{s}|{y}'] = L; assert len(L) == t, (s, y, len(L), t)
             except Exception as e: bad += 1; print('못 받음', type(e).__name__, str(e)[:80])
-    print('실패', bad, '/', len(J)); save('deal', D)
+    K = 'aptNm mhouseNm umdNm jibun excluUseAr dealYear dealMonth dealDay dealAmount floor cdealType cdealDay dealingGbn aptDong deposit monthlyRent contractType buildYear ownershipGbn rgstDate'.split(); print('실패', bad, '/', len(J)); save('deal', {'K': K, 'D': {k: [[str(r.get(q) if r.get(q) is not None else '').strip() for q in K] for r in L] for k, L in D.items()}})
 def kapt():
     B = 'https://apis.data.go.kr/1613000/'; D = {'basis': {}, 'dtl': {}, 'fee': {}}
     W = json.load(open('.github/scripts/fee_map.json')); codes = sorted({w[0] for w in W.values()})
@@ -62,9 +63,10 @@ def kapt():
         return q, r
     J = [(k, c, '', '') for c in codes for k in ('basis', 'dtl')]
     OPS = [f'AptCmnuseManageCostServiceV3/getHsmp{n}V3' for n in 'LaborCostInfo OfcrkCostInfo TaxdueInfo ClothingCostInfo EduTraingCostInfo VhcleMntncCostInfo EtcCostInfo CleaningCostInfo GuardCostInfo DisinfectionCostInfo ElevatorMntncCostInfo HomeNetworkMntncCostInfo RepairsCostInfo FacilityMntncCostInfo SafetyCheckUpCostInfo DisasterPreventionCostInfo ConsignManageFeeInfo'.split()] + [f'AptIndvdlzManageCostServiceV3/getHsmp{n}V3' for n in 'HeatCostInfo HotWaterCostInfo GasRentalFeeInfo ElectricityCostInfo WaterCostInfo WaterPurifierTankFeeInfo DomesticWasteFeeInfo MovingInRepresentationMtgInfo BuildingInsuranceFeeInfo ElectionOrpnsInfo'.split()] + ['AptRepairsCostServiceV3/getHsmpMonthFeeInfoV3']
-    pick = ['옥정센트럴파크푸르지오', 'e편한세상 옥정메트로포레', '옥정린파밀리에', '세영리첼레이크파크', '회천 디에트르 센트럴시티', '덕계역 금강펜테리움 센트럴파크', '양주자이 7단지', '봉우마을 주공5단지', '고읍 우미린', '옥정천년나무16단지', '양주덕계푸르지오', '덕정 한국아파트']
+    pick = ['옥정센트럴파크푸르지오', 'e편한세상 옥정메트로포레', '옥정린파밀리에', '세영리첼레이크파크', '회천 디에트르 센트럴시티', '덕계역 금강펜테리움 센트럴파크', '양주자이 7단지', '봉우마을 주공5단지', '고읍 우미린', '옥정천년나무16단지', '양주덕계푸르지오', '고읍 휴먼시아 7단지']
     F = json.load(open('okjeong/fee.json'))
     for n in pick:
+        if n not in F: print('관리비 없음', n); continue
         y = F[n]['ym']; J += [('fee', W[n][0], op, ym) for ym in (y, f'{int(y[:4]) - 1}{y[4:]}') for op in OPS]
     bad = 0; end = time.time() + 22 * 60
     def safe(q):
@@ -102,7 +104,7 @@ def kid():
     def st():
         L = []
         for p in range(1, 30):
-            it, _ = its(go('https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong', divId='signguCd', key='41630', numOfRows=1000, pageNo=p, type='json')); L += it
+            it, _ = its(go('https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong', divId='signguCd', key='41630', numOfRows=1000, pageNo=p, type='json')); L += [{k: r.get(k) for k in ('bizesNm', 'indsMclsNm', 'indsSclsNm', 'rdnmAdr', 'lat', 'lon', 'flrNo')} for r in it]
             if len(it) < 1000: return L
     t('store', st)
     def ne():
