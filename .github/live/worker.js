@@ -21,12 +21,18 @@ export class Live extends DurableObject {
   }
   out(k, o, old) { const now = sec(), ok = o.at && now - o.at < old; return { now, at: ok ? o.at : 0, ok: ok ? 1 : 0, why: ok ? "" : this.c[k] >= CAP[k] ? "cap" : "err" }; }
   async ev() {
+    /* 전체 자료(Info)는 12분쯤 늦게 옴(2026-12-29에 잼) → 전체를 받으면 바로 최근 바뀐 것(Status, 10분치)을 덧씌우고, 그 사이에 빠진 몇 분은 5분 뒤 전체를 한 번 더 받아 메움. 충전기마다 바뀐 때(this.u)가 더 새것만 받아들임 */
     this.day(); if (sec() - this.e.at >= 120 && sec() - this.t.e >= 45) await this.one("e", async () => {
-      this.t.e = sec(); const all = sec() - this.e.at > 540 || sec() - this.e.all > 3600, L = []; let t = await this.ask("e", EV + (all ? "Info?" : "Status?period=10") + Z, all ? 25000 : 12000); if (!t) return;
-      try { for (const r of (JSON.parse(t).items || {}).item || []) L.push([r.statId, r.chgerId, r.stat, r.delYn]); } catch (e) { return; } t = ""; if (all && L.length < 1000) return;   // 일부만 온 때
-      const s = all ? {} : this.e.s, by = {}; for (const [a, b, c, d] of L) if (/^\w+$/.test(a) && /^\w+$/.test(b) && d !== "Y") (by[a] = by[a] || {})[b] = /^\d$/.test(c) ? c : "9";
-      for (const a in by) { if (!all && !s[a]) continue; const m = {}; for (const q of (s[a] || "").split(",")) if (q) m[q.slice(0, -1)] = q.slice(-1); for (const b in by[a]) if (all || m[b]) m[b] = by[a][b]; s[a] = Object.keys(m).sort().map(b => b + m[b]).join(); }
-      this.e = { at: sec(), all: all ? sec() : this.e.all, s }; this.ctx.storage.put("e", this.e);
+      this.t.e = sec(); const cold = sec() - this.e.at > 540 || !this.u, all = cold || sec() - this.e.all > (this.e.two ? 300 : 3600); if (cold) this.u = {};
+      const take = (t, all, s) => {
+        const L = []; try { for (const r of (JSON.parse(t).items || {}).item || []) L.push(r); } catch (e) { return null; } if (all && L.length < 1000) return null;   // 일부만 온 때
+        const by = {}, U = this.u; for (const { statId: a, chgerId: b, stat: c, delYn: d, statUpdDt: u } of L) if (/^\w+$/.test(a) && /^\w+$/.test(b) && d !== "Y") (by[a] = by[a] || {})[b] = [/^\d$/.test(c) ? c : "9", +u || 0];
+        const o = all ? {} : s; for (const a in by) { if (!all && !s[a]) continue; const m = {}; for (const q of (s[a] || "").split(",")) if (q) m[q.slice(0, -1)] = q.slice(-1); const n = all ? {} : m; for (const b in by[a]) { const [c, u] = by[a][b], k = a + b; if (!all && !m[b]) continue; if (m[b] && U[k] > u) n[b] = m[b]; else { n[b] = c; U[k] = u; } } o[a] = Object.keys(n).sort().map(b => b + n[b]).join(); }
+        return o;
+      };
+      let s = this.e.s; if (all) { const t = await this.ask("e", EV + "Info?" + Z, 25000), o = t && take(t, 1, cold ? {} : s); if (!o) return; s = o; }
+      const t = await this.ask("e", EV + "Status?period=10" + Z, 12000), o = t && take(t, 0, s); if (!o && !all) return;
+      this.e = { at: sec(), all: all ? sec() : this.e.all, two: all ? cold : this.e.two, s: o || s }; this.ctx.storage.put("e", this.e);
     });
     const o = this.out("e", this.e, 900); return { ...o, s: o.ok ? this.e.s : {} };
   }

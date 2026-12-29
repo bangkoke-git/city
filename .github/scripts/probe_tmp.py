@@ -48,7 +48,7 @@ if what=='live':
         try: r=urllib.request.urlopen(urllib.request.Request('https://yangju-live.yangju3d.workers.dev/'+p,headers={'User-Agent':'Mozilla/5.0','Origin':'https://bangkoke-git.github.io'}),timeout=40).read().decode()
         except Exception as e: r='ERR '+type(e).__name__+str(getattr(e,'code',''))
         print(p,round(time.time()-t,2),'초',len(r)); return r
-    a=w('e'); a=w('e'); dump('wh',w('h')); time.sleep(130); b=w('e'); dump('we',b); dump('raw',get('https://apis.data.go.kr/B552584/EvCharger/getChargerInfo',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON'))
+    a=w('e'); a=w('e'); dump('wh',w('h')); time.sleep(130); b=w('e'); dump('we',b); dump('st',get('https://apis.data.go.kr/B552584/EvCharger/getChargerStatus',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON',period=10)); dump('raw',get('https://apis.data.go.kr/B552584/EvCharger/getChargerInfo',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON'))
     print(a[:80],b[:80])
 if what=='files':
     dump('evj',open('okjeong/ev.json').read()); dump('erj',open('okjeong/er.json').read())
