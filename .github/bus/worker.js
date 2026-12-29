@@ -1,12 +1,13 @@
 /* 양주 3D 지도의 광역버스 실시간 중계 서버(Cloudflare Worker + Durable Object). 올리는 법 = .github/scripts/bus_up.py(열쇠는 서버의 비밀값으로만).
    경기도 버스도착정보(6410000/busarrivalservice)와 버스위치정보(6410000/buslocationservice)는 열쇠가 있어야 하고 각각 하루 1,000번까지 → 한 번 물은 답을 30초 동안 모두가 나눠 씀.
    /s?i=<정류장> 도착: { now, at, ok, why, r: [[노선 번째, 몇째 정류장(staOrder), 첫 버스 [차, 몇 정류장 전, 몇 초 뒤, 빈자리 또는 -1, 상태 0 지나는 중·1 도착·2 출발, 2층이면 2], 둘째 버스 …], …] }
+   /s?i=…&p=1 = 정류장 위 버튼용(화면 가운데 정류장): 60초 나눠 씀, 하루 600번까지
    /r?i=<노선 번째> 위치(따라가기·버스 보기): { now, ok, why, R: { 노선 번째: [받은 때, [[차, 몇째 정류장, 상태, 빈자리, 2층이면 2, 차 번호], …]] } }
    /l?i=1,4,7 LIVE 줄: 화면을 지나는 노선들. 이미 받아 둔 답을 주고, 온 지도를 통틀어 2분에 한 번만 가장 오래된 노선 하나를 새로 물음. 답 모양은 /r과 같음
    why: 'night' 버스가 안 다니는 시간 · 'cap' 하루 치를 다 씀 · 'err' 응답 없음.  /c(열쇠 필요) = 하루 치를 다 썼는지(.github/scripts/cap.py가 메일로 알림) */
 import { DurableObject } from "cloudflare:workers";
 const RT = /*@R*/[]/*@*/, ST = new Set(/*@S*/[]/*@*/);   // bus_up.py가 okjeong/bus.json에서 넣음: 노선 번호들, 물어봐도 되는 정류장
-const OK_FROM = ["https://bangkoke-git.github.io"], CAP = { a: 960, l: 960 }, LIVE = 560, UTC9 = 324e5, HOLD = 30, B = "https://apis.data.go.kr/6410000/";
+const OK_FROM = ["https://bangkoke-git.github.io"], CAP = { a: 960, l: 960 }, LIVE = 560, PEEK = 600, UTC9 = 324e5, HOLD = 30, B = "https://apis.data.go.kr/6410000/";
 const num = v => v === "" || v == null || isNaN(+v) ? -1 : +v;
 export class Bus extends DurableObject {
   constructor(ctx, env) {
@@ -26,9 +27,11 @@ export class Bus extends DurableObject {
   /* 같은 것을 여럿이 한꺼번에 물어도 한 번만 */
   one(key, f) { let p = this.P.get(key); if (!p) { p = f().finally(() => this.P.delete(key)); this.P.set(key, p); } return p; }
   why(k) { return this.c[k] >= CAP[k] ? "cap" : "err"; }
-  async stop(i) {
+  /* p = 정류장 위 버튼을 띄우려고 화면이 스스로 물은 것: 답을 60초 나눠 쓰고, 하루 600번을 넘으면 새로 안 물음(누른 사람 몫을 남김) */
+  async stop(i, p) {
     const now = Date.now() / 1000, hm = this.day(); if (hm >= 140 && hm < 420) return { now: Math.round(now), at: 0, ok: 0, why: "night", r: [] };
-    let m = this.A.get(i); if (!m || now - m.at >= HOLD) {
+    let m = this.A.get(i); if (!m || now - m.at >= (p ? 60 : HOLD) && !(p && this.c.a >= PEEK)) {
+      if (p && this.c.a >= PEEK) return { now: Math.round(now), at: 0, ok: 0, why: "peek", r: [] };
       await this.one("s" + i, async () => {
         const x = await this.ask("a", "busarrivalservice/v2/getBusArrivalListv2", "stationId=" + i); if (!x) return; const L = [].concat(x.busArrivalList || []), v = (r, n) => r["vehId" + n] ? [String(r["vehId" + n]), num(r["locationNo" + n]), num(r["predictTimeSec" + n]) >= 0 ? num(r["predictTimeSec" + n]) : num(r["predictTime" + n]) * 60, num(r["remainSeatCnt" + n]), num(r["stateCd" + n]), +r["lowPlate" + n] === 2 ? 2 : 0] : 0;
         this.A.set(i, { at: Math.round(Date.now() / 1000), r: L.map(r => [RT.indexOf(String(r.routeId)), +r.staOrder, v(r, 1), v(r, 2)]).filter(r => r[0] >= 0) }); if (this.A.size > 40) for (const [k, q] of this.A) if (now - q.at > 300) this.A.delete(k);
@@ -60,7 +63,7 @@ export default {
     if (!OK_FROM.includes(o) || q.method !== "GET") return no(403); H["Access-Control-Allow-Origin"] = o;
     const u = new URL(q.url), i = u.searchParams.get("i") || "", S = () => env.BUS.get(env.BUS.idFromName("yangju"), { locationHint: "apac" }), P = u.pathname;
     try {
-      let x; if (P === "/s" && ST.has(i)) x = await S().stop(i);
+      let x; if (P === "/s" && ST.has(i)) x = await S().stop(i, u.searchParams.has("p"));
       else if (P === "/r" && /^\d{1,2}$/.test(i) && +i < RT.length) x = await S().run(+i);
       else if (P === "/l") x = await S().live([...new Set(i.split(",").filter(k => /^\d{1,2}$/.test(k) && +k < RT.length).map(Number))]);
       else if (P === "/c" && env.C && q.headers.get("X-Key") === env.C && /^[al]$/.test(i)) x = await S().cap(i, u.searchParams.has("tell"));
