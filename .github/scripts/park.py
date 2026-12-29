@@ -38,7 +38,7 @@ def standard():
     h = json.loads(get('/download/columList.json?pk=15012896&ext=CSV', pg))
     out, n, total = [], 0, int(h['totalCount'])
     q = {'colNmList': h['tableVO']['colNmList'], 'totalCount': total, 'svcTableNm': h['tableVO']['svcTableNm'], 'perPage': 10000}
-    for i in range(-(-total // 10000)):
+    for i in range(1, -(-total // 10000) + 1):
         d = json.loads(get('/download/standard.json?publicDataPk=15012896&' + urllib.parse.urlencode({**q, 'page': i}, doseq=True), pg))
         L = d if isinstance(d, list) else next(v for v in d.values() if isinstance(v, list))
         n += len(L)
