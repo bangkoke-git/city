@@ -267,6 +267,35 @@ def hosp(ped, baby, bld, A={}):
     return sorted(out, key=lambda r: (-r[7], -r[8], r[0])), TODAY
 
 
+# ----- 병원·약국(okjeong/clinic.json, 2026-12-29 사용자 "병원·약국" 한눈에 보기. 지도는 sims/clin/block.html). 새로 문을 열거나 닫으면 저절로 -----
+# {at, c: [[이름, 종류 글자들(p 약국, n 내과, e 이비인후과, t 치과), 전화, x, z, 건물 높이, 주소, [월~일·공휴일 '0900-1800' 또는 '']]]}. 소아과는 hosp.json, 응급실은 er.json에 따로
+# 종류 = 이름에 그 과가 있거나, 이름에 다른 과가 없는 의원·병원이 그 과를 본다고 신고한 곳(이름이 '정형외과'인데 내과도 신고한 곳이 많아서)
+COUT, SOUT = 'okjeong/clinic.json', 'okjeong/shop.json'
+CKIND = {'n': ('내과', {'QD': 'D001'}), 'e': ('이비인후과', {'QD': 'D013'}), 't': ('치과', {'QZ': 'N'}, {'QZ': 'M'})}   # 치과는 과 번호로는 하나도 안 나와서 기관 종류(치과의원, 치과병원)로 받음
+OTHER = re.compile('내과|소아|어린이|아동|외과|안과|피부|산부인|여성|비뇨|이비인후|정신|마음|재활|통증|신경|성형|치과|영상|한의|한방|요양|투석|항문|유외|맘|여의')
+GENERAL = re.compile('의원|병원|클리닉')
+
+
+def clinics(bld):
+    q = dict(Q0='경기도', Q1='양주시', numOfRows='500', pageNo='1'); ok = lambda i: i.get('dutyAddr', '').startswith('경기도 양주시') and i.get('wgs84Lat') and i.get('wgs84Lon') and i.get('hpid'); M = {}; see = {}
+    def add(k, L):
+        for r in hosp(L, [], bld, addr())[0]:
+            e = M.setdefault((r[0], r[5]), [r[0], '', aca.tel(r[1]), round(r[2]), round(r[3]), round(r[4][5]) if r[4] else 0, r[5], r[6]]); e[1] += k
+    for k, (word, *ask) in CKIND.items():
+        A = [i for g in ask for i in call(HU + 'getHsptlMdcncListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), **q, **g) if ok(i)]
+        L = [i for i in A if word in i['dutyName'] or k == 't' or not OTHER.search(i['dutyName']) and GENERAL.search(i['dutyName'])]
+        see[word] = [len(A), len(L), sorted(i['dutyName'] for i in A if i not in L)]; add(k, L)
+    P = [i for i in call('https://apis.data.go.kr/B552657/ErmctInsttInfoInqireService/getParmacyListInfoInqire', 'DATA_GO_KR_KEY', 'serviceKey', rows('item', 'resultCode'), **q) if ok(i)]
+    add('p', P); see['약국'] = len(P); C = sorted(M.values(), key=lambda r: (r[1], r[0])); n = {k: sum(k in r[1] for r in C) for k in 'pnet'}; print('병원·약국', n)
+    if TEST:
+        print('SEE', json.dumps(see, ensure_ascii=False)); print('CLINIC', json.dumps(C, ensure_ascii=False, separators=(',', ':')))
+    was = json.load(open(COUT, encoding='utf-8'))['c'] if os.path.exists(COUT) else []
+    for k in n:
+        if n[k] < max(3, sum(k in r[1] for r in was) * .7):
+            raise No(f'병원·약국이 갑자기 줄어 적지 않음({k} {n[k]}곳)')
+    json.dump({'at': TODAY, 'c': C}, open(COUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
+
 def keep(old, bld, L, at={}):   # [이름, 전화, 위도, 경도, 갈래, 정원, 현원] → kid.json 줄. at = {이름: (x, z)} 자료의 좌표가 틀린 곳
     base = lambda n: re.sub(r'^공립|\s', '', n)   # '공립 해밀어린이집' = '해밀어린이집'
     was = {base(r[0]): r for r in old}; out = []
@@ -388,6 +417,33 @@ def life_kind(i):
     if n in MART_ALSO:
         return 'm'
     return 'm' if re.search('슈퍼마켓|대형마트|백화점', s) and MART.search(n) and not re.search('아이스|매점|무인|신성통상|펫|유통$', n) else 'p' if s == '약국' else 'f' if s == '카페' else 'd' if re.search('병원|의원', m + s) and not re.search('동물|수의|산후', m + s) else ''
+
+
+# ----- 우리 동네 가게(okjeong/shop.json, 2026-12-29 사용자. 지도는 sims/shop/block.html) {at, q: {종류: [[이름, x, z]…]}}. 치과와 약국은 clinic.json이 더 정확해서 거기서 -----
+# 종류 = [글자, 상가 자료의 갈래, 이름에 있어야 할 말, 이름에 있으면 뺄 말]. '반찬/식료품' 갈래는 도매·식자재가 반쯤 섞여 있어 뺌(2026-12-29에 46곳을 읽어 봄)
+SKIND = [('cafe', '카페', '', '네일|스터디'), ('bread', '빵/도넛', '', '와플|핫도그|꽈배기|꽈베기|꽈도|꽈백|호두|도로케|고로케|마카롱|푸드$|지게차|초코'), ('hair', '미용실', '', '네일|왁싱|태닝'), ('wash', '세탁소', '', '유모차|카시트|식품|슈즈'), ('cvs', '편의점', '세븐|씨유|CU|GS|지에스|이마트24|미니스톱', '마트$|슈퍼'), ('meat', '정육점', '', '도매|디앤씨|푸드|생닭|유통$'), ('eye', '안경렌즈 소매업', '', '아이마트')]
+BRAND = [('세븐', '세븐'), ('씨유|CU', '씨유'), ('GS|지에스', '지에스'), ('이마트24', '이마트24'), ('파리바게', '파리'), ('뚜레', '뚜레'), ('크린토피아', '크린토피아')]
+
+
+def shops():
+    Q = {}
+    for k, kind, yes, no in SKIND:
+        out = []
+        for i in sorted(LIFE, key=lambda i: (i.get('bizesNm') or '', i.get('bizesId') or '')):
+            n = (i.get('bizesNm') or '').strip()
+            if i.get('indsSclsNm') != kind or not n or re.search(r'업소명|\d호$|^빵/도넛$', n) or yes and not re.search(yes, n) or no and re.search(no, n):
+                continue
+            x, z = place(float(i['lat']), float(i['lon'])); b = next((v for r, v in BRAND if re.search(r, n)), re.sub(r'\W|양주|옥정|덕정|고읍|덕계', '', n)[:3])
+            if inside(x, z) and not any(b == q[3] and math.hypot(x - q[1], z - q[2]) < 40 for q in out):   # 같은 가게가 두 이름으로 올라온 것은 하나로
+                out.append([n, x, z, b])
+        Q[k] = [q[:3] for q in out]
+    was = json.load(open(SOUT, encoding='utf-8'))['q'] if os.path.exists(SOUT) else {}; print('동네 가게', {k: len(v) for k, v in Q.items()})
+    for k, v in Q.items():
+        if len(v) < max(10, len(was.get(k, [])) * .7):
+            raise No(f'동네 가게가 갑자기 줄어 적지 않음({k} {len(v)}곳)')
+    if TEST:
+        print('SHOPQ', json.dumps(Q, ensure_ascii=False, separators=(',', ':')))
+    json.dump({'at': TODAY, 'q': Q}, open(SOUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 
 def life(old, bld):   # 거주 점수의 생활 편의: 마트·병원·약국·카페
@@ -538,6 +594,18 @@ if __name__ == '__main__':
                 print('NOPED', json.dumps(nop, ensure_ascii=False)); print('HOSP', json.dumps(h, ensure_ascii=False, separators=(',', ':')))
         except No as e:
             print(f'병원 창: {e} → 앞 자료를 그대로 둠'); code = MISS
+    if not only or 'm' in only:
+        try:
+            clinics(bld)
+        except No as e:
+            print(f'병원·약국: {e} → 앞 자료를 그대로 둠'); code = MISS
+    if not only or 's' in only:
+        try:
+            if not LIFE:
+                raise No('상가 자료를 못 받음')
+            shops()
+        except No as e:
+            print(f'동네 가게: {e} → 앞 자료를 그대로 둠'); code = MISS
     if json.dumps(D, ensure_ascii=False) != was and '--raw' not in sys.argv:
         json.dump(D, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('적음')
     sys.exit(code)

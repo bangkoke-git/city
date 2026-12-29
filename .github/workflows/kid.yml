@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
-      only: { description: '이것만 받기: h 병원, k 유치원, c 어린이집, a 학원, s 생활 가게, e 병원 창(비우면 모두)', default: '' }
+      only: { description: '이것만 받기: h 병원, k 유치원, c 어린이집, a 학원, s 생활 가게, e 병원 창, m 병원·약국(비우면 모두)', default: '' }
 permissions:
   contents: write
   actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
-concurrency: { group: kid, cancel-in-progress: false }
+concurrency: { group: "kid-${{ github.ref_name }}", cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -33,7 +33,7 @@ jobs:
           CHILDCARE_KEY: ${{ secrets.CHILDCARE_KEY }}
       - name: 바뀌었으면 저장(main에서만)
         if: github.ref == 'refs/heads/main'
-        run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json okjeong/daycare.json .github/scripts/aca_fee.json .github/miss
+        run: bash .github/scripts/save.sh '아이와 살기 자료 자동 갱신' okjeong/kid.json okjeong/aca.json okjeong/hosp.json okjeong/kinder.json okjeong/daycare.json okjeong/clinic.json okjeong/shop.json .github/scripts/aca_fee.json .github/miss
       - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
         if: steps.run.outputs.alert
         env:

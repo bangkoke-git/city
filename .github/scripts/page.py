@@ -84,7 +84,7 @@ def live():
     """지도의 점수 코드를 그대로 떼어 apt/live.js로. 못 찾으면 멈춤(옛 계산식으로 지도와 다른 점수가 나오는 일 없게)"""
     s = open('okjeong/index.html', encoding='utf-8').read()
     S, code = re.findall(r'<script>(.*?)</script>', s, re.S), []
-    for k in ('__sch', '__find', '__rank', '__kid', '__live', '__near', '__fit', '__now', '__rcp'):   # 차례 = 뒤엣것이 앞엣것을 씀
+    for k in ('__sch', '__find', '__rank', '__kid', '__live', '__near', '__fit', '__rcp', '__shop'):   # 차례 = 뒤엣것이 앞엣것을 씀
         hit = [t for t in S if re.search(rf'window\.{k}\s*=[^=]', t)]
         if len(hit) != 1:
             raise SystemExit(f'지도에서 {k} 코드를 하나로 못 찾음: {len(hit)}개')
