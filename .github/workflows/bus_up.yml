@@ -1,0 +1,20 @@
+name: 광역버스 실시간 중계 서버 올리기
+on:
+  push:
+    branches: [main]
+    paths: ['.github/bus/worker.js', '.github/scripts/bus_up.py', '.github/scripts/rail_up.py', 'okjeong/bus.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: bus_up, cancel-in-progress: false }
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/bus_up.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

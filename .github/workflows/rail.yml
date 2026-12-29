@@ -22,6 +22,7 @@ jobs:
         run: python3 .github/scripts/steady.py rail 28 15 python3 .github/scripts/rail.py
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SEOUL_SUBWAY_KEY: ${{ secrets.SEOUL_SUBWAY_KEY }}   # 급행 표시
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
       - name: 바뀌었으면 저장(main에서만)
