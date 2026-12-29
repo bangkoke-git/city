@@ -3,12 +3,13 @@
 셈 = 거래 한 건의 값(로그)을 '단지·평형의 보통 값 + 그 지역의 때(달) + 층 + 동'으로 나눔. 그래서 고층이 많이 팔렸거나 값이 오른 뒤에 팔린 동이 비싸 보이지 않음.
 - 2년 치 매매에서 직거래를 빼고, 동 셈에서는 1~3층도 뺌(층이 낮은 단지는 안 뺌). 동은 등기가 끝난 거래에만 있음
 - 거래가 적은 동은 우연일 수 있어 차이를 0 쪽으로 당겨 적음(SD = 동끼리 진짜로 차이 나는 만큼, 잰 값). 당긴 값이 그 흔들림의 SURE배를 넘고 WON만 원·PCT 넘게 비싼 동만, 셋까지. 낮은 동은 적지 않음
-결과 dong {이름표: [기준 전용면적, [[동, 높은 만 원, 거래 수], …]]}, floor {이름표: [기준 전용면적, [[첫 층, 끝 층(0 = 그 위 모두), 기준과의 차이 만 원, 거래 수, 기준이면 1], …]]}"""
+- ★ 동은 같은 평형(전용면적) 거래끼리만 견줌(2026-12-29 사용자 "평형별로"). 단지의 모든 평형을 모으면 28평형만 팔린 동이 35평형 값으로 적히는 일이 있었음. 층은 모든 평형을 모아 재고(평형마다 나누면 거래가 모자람) 평형마다의 값으로 바꿔 적음
+결과 dg {이름표: [[전용면적, [[동, 높은 만 원, 거래 수], …]], …]}, fl {이름표: [[전용면적, [[첫 층, 끝 층(0 = 그 위 모두), 기준과의 차이 만 원, 거래 수, 기준이면 1], …]], …]}. 둘 다 많이 거래된 평형이 먼저"""
 import collections, math, re, statistics
 
 MIN, SD, SURE, PCT, WON = 5, 0.0095, 1.0, 0.005, 300   # 동마다 있어야 할 거래 수, 동끼리 차이의 표준편차, 믿을 만한 정도, 가장 작은 차이
 # SD는 2026-12-29에 거래를 반씩 나눠 잰 값(0.95%). 더 크게(1.3%·1.6%) 넣으면 단지는 늘지만 적는 금액이 나머지 반에서 잰 값보다 1.4~2배 부풀려짐.
-# SURE는 SD 셋 x SURE 다섯 x PCT 둘 = 30가지를 견줘 고름. 이 값에서 반쪽으로 고른 동이 나머지 반에서도 비싼 비율 69%(우연이면 50%), 적은 차이 1.10% / 나머지 반 1.17%. 확실한 순위가 아니니 화면에 '참고'라고 적을 것
+# SURE는 SD 셋 x SURE 다섯 x PCT 둘 = 30가지를 견줘 고름. 이 값에서 반쪽으로 고른 동이 나머지 반에서도 비싼 비율 69%(우연이면 50%), 적은 차이 1.10% / 나머지 반 1.17%. 평형별로 나눈 뒤 다시 재어 71%, 1.09% / 1.68%(/tmp 시험, 60번). 확실한 순위가 아니니 화면에 '참고'라고 적을 것
 BANDS = [(1, 3), (4, 9), (10, 19), (20, 0)]
 AREA = {'옥정동': 'o', '율정동': 'o', '회암동': 'o', '덕계동': 'h', '회정동': 'h', '덕정동': 'd', '고암동': 'd', '봉양동': 'd'}   # 값이 함께 움직이는 지역. 나머지(고읍·삼숭·만송·광사)는 한 묶음
 
@@ -82,25 +83,25 @@ def won(v, p):
     return round(p * (math.exp(v) - 1) / 100) * 100   # 100만 원 단위
 
 
-def usual(L, last):
-    """기준 평형(가장 많이 거래된 면적)과 그 1년 가운데 값"""
-    s = collections.Counter(r['s'] for r in L).most_common(1)[0][0]; V = [r for r in L if r['s'] == s]
+def usual(V, last):
+    """한 평형의 1년 가운데 값"""
     y = [r['p'] for r in V if r['d'] > last - 10000 and r['f'] > 3]
-    return s, statistics.median(y if len(y) >= 3 else [r['p'] for r in V])
+    return statistics.median(y if len(y) >= 3 else [r['p'] for r in V])
 
 
 def make(deals, flat=()):
-    """→ (dong, floor). flat = 층이 낮은 단지 이름들"""
+    """→ (dg, fl). flat = 층이 낮은 단지 이름들"""
     D, FL = {}, {}
     if len(deals) < 300: return D, FL
     fit(deals); by = collections.defaultdict(list); last = max(r['d'] for r in deals)
     for r in deals: by[r['n']].append(r)
     for n, L in sorted(by.items()):
-        s, p = usual(L, last)
-        top = [[g, won(v, p), k] for g, v, z, k in effects([r for r in L if r['f'] > 3 or n in flat]) if k >= MIN and z > SURE and v >= PCT and won(v, p) >= WON][:3]
-        if top: D[n] = [round(s, 2), top]
-        q = floors(L, p)
-        if q: FL[n] = [round(s, 2), q]
+        for i, (s, c) in enumerate(sorted(collections.Counter(r['s'] for r in L).items(), key=lambda x: (-x[1], x[0]))):
+            V = [r for r in L if r['s'] == s]; p = usual(V, last)
+            top = [[g, won(v, p), k] for g, v, z, k in effects([r for r in V if r['f'] > 3 or n in flat]) if k >= MIN and z > SURE and v >= PCT and won(v, p) >= WON][:3]
+            if top: D.setdefault(n, []).append([round(s, 2), top])
+            q = floors(L, p) if not i or c >= 3 else None   # 거래가 두 건뿐인 평형은 보통 값을 모름
+            if q: FL.setdefault(n, []).append([round(s, 2), q])
     return D, FL
 
 

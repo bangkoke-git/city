@@ -16,7 +16,7 @@
     rank의 넷째 칸 = 1이면 층이 낮은 단지(없으면 안 적음). 시세 그래프의 선(sims/deal/block.html)과 내게 맞는 아파트(sims/home/block.html)도 이 기준을 씀
   pre {이름표: [[전용면적㎡, [[만 원, 계약일, 층, 1이면 직거래, 1이면 입주권(없으면 안 적음)], …]], …]} 분양권 2년 치 모두(새것부터). 입주 전 단지는 거래가 없어도 빈 목록으로 적음('거래 없음'을 보여 주려고).
     다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
-  dong·floor = 비싸게 거래된 동과 한 층의 값(dong.py)
+  dg·fl = 비싸게 거래된 동과 한 층의 값(dong.py)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 모든 칸이 같은 줄은 하나로
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -327,14 +327,14 @@ def main():
     except fee.ApiError as e:   # 분양권만 못 받으면 지난 값을 두고 나머지는 저장. 새 컴퓨터에서 다시 받고, 3일 내내 못 받으면 메일(steady.py)
         print('분양권은 지난 값 유지', e)
         pre, ok = {k: v for k, v in pre.items() if k not in done}, False
-    high, step = dong.make(deals, flat)
+    high, step = dong.make(deals, flat)   # 빈 dong·floor = 12/29 낮에 열어 둔 옛 화면이 멈추지 않게. 2027년에는 빼도 됨
     print('비싸게 거래된 동', len(high), '단지', json.dumps(high, ensure_ascii=False))
     print('한 층의 값', len(step), '단지')
-    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre, 'dong': high, 'floor': step}, full])):
+    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step}, full])):
         print('그대로')
         return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "pre": {lines(pre)}, "dong": {lines(high)}, "floor": {lines(step)}}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}}}\n')
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')
