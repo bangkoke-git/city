@@ -148,5 +148,9 @@ def ev():
         try: D['beds' + y] = xml(go('https://apis.data.go.kr/B552657/ErmctInfoInqireService/getEmrrmRltmUsefulSckbdInfoInqire', STAGE1='경기도' if y == '41' else '서울특별시', numOfRows=300, pageNo=1))
         except Exception as e: print('beds', y, type(e).__name__)
     save('ev', D)
-try: {'deal': deal, 'kapt': kapt, 'pop': pop, 'tel': tel, 'kid': kid, 'ev': ev}[sys.argv[1]]()
+def ndeal():
+    import subprocess
+    r = subprocess.run([sys.executable, '.github/scripts/deal.py'], capture_output=True, text=True); print(r.returncode, r.stderr[-300:]); print('\n'.join(l[:150] for l in r.stdout.splitlines() if '안 이은' in l or '저장' in l or '그대로' in l))
+    save('ndeal', {f: open(f'okjeong/{f}.json', encoding='utf-8').read() for f in ('deal', 'deal_all')})
+try: {'ndeal': ndeal, 'deal': deal, 'kapt': kapt, 'pop': pop, 'tel': tel, 'kid': kid, 'ev': ev}[sys.argv[1]]()
 except Exception as e: print('멈춤', type(e).__name__, str(e)[:100])   # 실패로 끝내면 사용자에게 메일이 감

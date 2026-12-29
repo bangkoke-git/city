@@ -17,7 +17,7 @@
   pre {이름표: [[전용면적㎡, [[만 원, 계약일, 층, 1이면 직거래, 1이면 입주권(없으면 안 적음)], …]], …]} 분양권 2년 치 모두(새것부터). 입주 전 단지는 거래가 없어도 빈 목록으로 적음('거래 없음'을 보여 주려고).
     다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
   dg·fl = 비싸게 거래된 동과 한 층의 값(dong.py)
-deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 모든 칸이 같은 줄은 하나로
+deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 사고판 적이 없는 임대 단지만 모든 칸이 같은 줄을 하나로
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
 import collections, concurrent.futures as cf, json, os, re, statistics, sys
@@ -303,7 +303,7 @@ def main():
         t = {b: [round(b, 2), sup.get(b, 0), [], [], []] for b in base}
         for a, kind, _, row in rs:
             box = t[to[a]][kind + 2]
-            if row not in box:   # 같은 거래가 두 번 적힌 신고가 있음
+            if both[0] or row not in box:   # 두 번 적힌 똑같은 신고는 위의 once()가 이미 뺌. 같은 날 같은 층의 다른 집이 같은 값에 거래된 것은 따로 셈(순위의 건수와 같게, 2026-12-29 점검). 임대 단지는 그런 계약이 많아 화면에 적은 대로 한 줄로
                 box.append(row)
         hide = blind and name in low and not by['sale'][name]
         if hide:

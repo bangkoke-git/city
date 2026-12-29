@@ -8,7 +8,7 @@ jobs:
   raw:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { k: [pop, tel] } }
+    strategy: { fail-fast: false, matrix: { k: [ndeal] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/audit/raw.py ${{ matrix.k }}
