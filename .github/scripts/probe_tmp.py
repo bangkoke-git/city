@@ -35,3 +35,8 @@ if what=='deal':
         except Exception as e: return [{'err':str(e),'ym':ym}]
     with cf.ThreadPoolExecutor(3) as ex: R=[r for x in ex.map(one,list(months())) for r in x]
     dump('deal',json.dumps(R,ensure_ascii=False,separators=(',',':')))
+
+if what=='full':
+    import subprocess
+    r=subprocess.run([sys.executable,'.github/scripts/deal.py'],capture_output=True,text=True); print('끝',r.returncode,r.stderr[-1500:].replace(K,'KEY')); print('\n'.join(r.stdout.splitlines()[-6:])[:3000])
+    dump('fdeal',open('okjeong/deal.json').read()); dump('fall',open('okjeong/deal_all.json').read())

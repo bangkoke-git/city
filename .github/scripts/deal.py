@@ -8,7 +8,7 @@
   실행 기록의 '안 이은 분양권' 줄에서 땅 번호와 이름을 볼 수 있음. 분양권만 못 받으면 지난 값을 두고 나머지는 저장
 - 연립·다세대(파티오포레·라피아노 등)는 따로 활용신청한 자료(2026-12-23 신청). 신청이 풀려 거절되면 건너뜀
 결과: {at 받은 날, from 첫 달, names {이름표: [[전용면적㎡, 공급면적㎡(모르면 0), 매매, 전세, 월세, [매매·전세·월세의 2년 치 건수]], …]}}, 거래는 새것부터 3건까지(매매가 null이면 자료를 아직 못 읽는 단지)
-  매매 [만 원, 계약일, 층, 1이면 직거래] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
+  매매 [만 원, 계약일, 층, 1이면 직거래, '동'(등기가 끝난 거래만, 지도에 있는 동만. 없으면 안 적음)] · 전세 [보증금 만 원, 계약일, 층, 1이면 갱신 계약] · 월세 [보증금, 월세, 계약일, 층, 1이면 갱신 계약]
   rank {이름표: [건수, 최고가, 보통 거래가]} (순위 메뉴용, 최근 거래 3건만으로는 셀 수 없어 여기서 셈)
     건수 [[매매 1달, 3달, 1년], [전월세 1달, 3달, 1년]] 계약일 기준(매매 자료를 아직 못 읽는 단지는 매매가 null) · 최고가 [[전용, 공급, 만 원, 계약일, 층, 1이면 직거래], …] 최근 1년(계약일) 안에서 평형마다 한 건
     보통 거래가 [[전용, 공급, 가운데 값 만 원, 건수, 1이면 모든 층으로 셈(1~3층도 들어감, 아니면 안 적음)], …] 최근 1년 매매에서 직거래와 1~3층을 빼고(2026-12-27 사용자: 저층은 값이 낮아 시세를 흐림), 화면에 같은 'N평형'으로 보이는 면적끼리 모아서(전용·공급은 그 가운데 거래가 가장 많은 면적)
@@ -16,11 +16,13 @@
     rank의 넷째 칸 = 1이면 층이 낮은 단지(없으면 안 적음). 시세 그래프의 선(sims/deal/block.html)과 내게 맞는 아파트(sims/home/block.html)도 이 기준을 씀
   pre {이름표: [[전용면적㎡, [[만 원, 계약일, 층, 1이면 직거래, 1이면 입주권(없으면 안 적음)], …]], …]} 분양권 2년 치 모두(새것부터). 입주 전 단지는 거래가 없어도 빈 목록으로 적음('거래 없음'을 보여 주려고).
     다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
+  dong·floor = 비싸게 거래된 동과 한 층의 값(dong.py)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 모든 칸이 같은 줄은 하나로
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
 import collections, concurrent.futures as cf, json, os, re, statistics, sys
 
+import dong
 import fee
 from steady import MISS
 
@@ -226,11 +228,11 @@ def day(r):
     return int(f"{int(fee.num(r.get('dealYear')))}{int(fee.num(r.get('dealMonth'))):02d}{int(fee.num(r.get('dealDay'))):02d}")
 
 
-def rows(sale, rent):
+def rows(sale, rent, dongs=()):
     """(전용면적, 매매 0·전세 1·월세 2, 계약일, 저장할 줄)"""
     for r in sale:
         if not text(r, 'cdealType'):   # 'O' = 취소된 거래
-            yield fee.num(r.get('excluUseAr')), 0, day(r), [int(fee.num(r.get('dealAmount'))), day(r), int(fee.num(r.get('floor'))), int(text(r, 'dealingGbn') == '직거래')]
+            yield fee.num(r.get('excluUseAr')), 0, day(r), [int(fee.num(r.get('dealAmount'))), day(r), int(fee.num(r.get('floor'))), int(text(r, 'dealingGbn') == '직거래'), *([g] if (g := dong.label(r.get('aptDong'))) in dongs else [])]
     for r in rent:
         dep, mon, tail = int(fee.num(r.get('deposit'))), int(fee.num(r.get('monthlyRent'))), [day(r), int(fee.num(r.get('floor'))), int(text(r, 'contractType') == '갱신')]
         yield fee.num(r.get('excluUseAr')), 2 if mon else 1, day(r), [dep, mon, *tail] if mon else [dep, *tail]
@@ -245,7 +247,7 @@ def read(f):
 
 def lines(d):
     """단지마다 한 줄(바뀐 단지만 저장소에 새로 쌓이게)"""
-    return '{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in d.items()) + '\n}'
+    return '{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False, separators=(",", ":"))}' for k, v in d.items()) + '\n}'
 
 
 def main():
@@ -255,7 +257,7 @@ def main():
         print('정부 서버에 연결 안 됨 → 이번에는 건너뜀')
         return MISS
     (want, ok), yms = lots(), list(months())
-    jobs = [(s, ym) for s in ('RTMSDataSvcAptTrade', 'RTMSDataSvcAptRent') for ym in yms]
+    jobs = [(s, ym) for s in ('RTMSDataSvcAptTradeDev', 'RTMSDataSvcAptRent') for ym in yms]
     for s in ('RTMSDataSvcRHTrade2', 'RTMSDataSvcRHRent'):
         try:
             fetch(s, yms[0])
@@ -286,12 +288,13 @@ def main():
         ty = {k: v.get('ty') or [] for k, v in json.load(open(fee.OUT, encoding='utf-8')).items()}
     except Exception:
         ty = {}
-    names, rank, full = {}, {}, {}
+    names, rank, full, deals, flat = {}, {}, {}, [], set()
+    near = {k: {str(d[0]) for d in v} for k, v in read('okjeong/near.json').items()}   # 지도에 있는 동
     for name in want:
         both = [once(by['sale'][name]), by['rent'][name]]
         if both[0]:   # 사고판 적이 없는 임대 단지는 같은 날 같은 층 여러 집이 같은 값에 계약하므로 전월세를 줄이지 않음
             both[1] = once(both[1])
-        rs = sorted(rows(*both), key=lambda x: -x[2])
+        rs = sorted(rows(*both, near.get(name, ())), key=lambda x: -x[2])
         if not rs:
             print('거래 없음', name)
             continue
@@ -309,6 +312,10 @@ def main():
         full[name] = [[x[0], *(y or [] for y in x[2:])] for x in t.values()]
         names[name] = [[*x[:2], *(y and y[:KEEP] for y in x[2:]), [len(y or []) for y in x[2:]]] for x in t.values()]
         rank[name] = ranking(rs, base, to, sup, hide)
+        if len(rank[name]) > 3:
+            flat.add(name)
+        umd = next((text(r, 'umdNm') for r in by['sale'][name]), '')
+        deals += [{'n': name, 's': to[a], 'p': row[0], 'd': d, 'f': row[2], 'g': (row[4:] or [''])[0], 'a': dong.AREA.get(umd, 'g')} for a, kind, d, row in rs if kind == 0 and not row[3] and row[0] > 0]
         print(name, len(by['sale'][name]), len(by['rent'][name]), [[x[0], *x[5]] for x in names[name]], '똑같은 신고', [len(by[k][name]) - len(b) for k, b in zip(('sale', 'rent'), both)])
         print('순위', json.dumps({name: rank[name]}, ensure_ascii=False))
     if len(names) < len(cur.get('names', {})) * 0.8:
@@ -320,11 +327,14 @@ def main():
     except fee.ApiError as e:   # 분양권만 못 받으면 지난 값을 두고 나머지는 저장. 새 컴퓨터에서 다시 받고, 3일 내내 못 받으면 메일(steady.py)
         print('분양권은 지난 값 유지', e)
         pre, ok = {k: v for k, v in pre.items() if k not in done}, False
-    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre}, full])):
+    high, step = dong.make(deals, flat)
+    print('비싸게 거래된 동', len(high), '단지', json.dumps(high, ensure_ascii=False))
+    print('한 층의 값', len(step), '단지')
+    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre, 'dong': high, 'floor': step}, full])):
         print('그대로')
         return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "pre": {lines(pre)}}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "pre": {lines(pre)}, "dong": {lines(high)}, "floor": {lines(step)}}}\n')
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')

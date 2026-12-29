@@ -4,8 +4,8 @@ permissions: { contents: read }
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    strategy: { fail-fast: false, matrix: { w: [er1, er2, er3] } }
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { w: [full] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/probe_tmp.py ${{ matrix.w }}
