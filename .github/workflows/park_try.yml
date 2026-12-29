@@ -1,0 +1,14 @@
+name: 주차장 자료 시험
+on:
+  push:
+    branches: [claude/project-thread-v4cd1o]
+    paths: ['.github/scripts/park_try.py']
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/park_try.py
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
