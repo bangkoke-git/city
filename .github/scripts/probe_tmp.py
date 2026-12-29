@@ -3,7 +3,7 @@ sys.path.insert(0,'.github/scripts')
 K=os.environ['DATA_GO_KR_KEY'].strip(); K=K if '%' in K else urllib.parse.quote(K,safe='')
 what=sys.argv[1]
 def get(u,**q):
-    for n in range(2):
+    for n in range(6):
         try:
             with urllib.request.urlopen(urllib.request.Request(u+'?serviceKey='+K+'&'+urllib.parse.urlencode(q),headers={'User-Agent':'Mozilla/5.0'}),timeout=20 if what.startswith('er') else 60) as f: return f.read().decode('utf-8','replace')
         except urllib.error.HTTPError as e: r='HTTP %d '%e.code+e.read().decode('utf-8','replace')[:300]
@@ -48,7 +48,7 @@ if what=='live':
         try: r=urllib.request.urlopen(urllib.request.Request('https://yangju-live.yangju3d.workers.dev/'+p,headers={'User-Agent':'Mozilla/5.0','Origin':'https://bangkoke-git.github.io'}),timeout=40).read().decode()
         except Exception as e: r='ERR '+type(e).__name__+str(getattr(e,'code',''))
         print(p,round(time.time()-t,2),'초',len(r)); return r
-    a=w('e'); a=w('e'); dump('wh',w('h')); time.sleep(130); b=w('e'); dump('we',b); dump('st',get('https://apis.data.go.kr/B552584/EvCharger/getChargerStatus',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON',period=10)); dump('raw',get('https://apis.data.go.kr/B552584/EvCharger/getChargerInfo',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON'))
+    a=w('e'); time.sleep(5); b=w('e'); dump('we',b); dump('st',get('https://apis.data.go.kr/B552584/EvCharger/getChargerStatus',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON',period=10)); dump('raw',get('https://apis.data.go.kr/B552584/EvCharger/getChargerInfo',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON'))
     print(a[:80],b[:80])
 if what=='files':
     dump('evj',open('okjeong/ev.json').read()); dump('erj',open('okjeong/er.json').read())
