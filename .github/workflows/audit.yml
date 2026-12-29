@@ -7,8 +7,8 @@ permissions: { contents: read }
 jobs:
   raw:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy: { fail-fast: false, matrix: { k: [deal, kapt, pop, kid, ev] } }
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { k: [pop, tel] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/audit/raw.py ${{ matrix.k }}

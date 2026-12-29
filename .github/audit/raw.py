@@ -81,14 +81,32 @@ def kapt():
     print('실패', bad, '/', len(J)); save('kapt', D)
 def pop():
     B = 'https://apis.data.go.kr/1741000/'; D = {}; DONG = {'옥정동': '4163011400', '덕계동': '4163011600', '회정동': '4163011700', '고암동': '4163011500', '덕정동': '4163011000', '율정동': '4163011300', '회암동': '4163011200', '고읍동': '4163010900', '만송동': '4163010700', '광사동': '4163010600', '삼숭동': '4163010800'}
-    for op, y in (('stdgPpltnHhStus/selectStdgPpltnHhStus', '202611'), ('stdgSexdAgePpltn/selectStdgSexdAgePpltn', '202611'), ('stdgPpltnHhStus/selectStdgPpltnHhStus', '202610')):
-        for d, c in DONG.items():
-            p, L = 1, []
-            while True:
-                it, _ = its(go(B + op, stdgCd=c, srchFrYm=y, srchToYm=y, lv=4, regSeCd=1, type='JSON', numOfRows=100, pageNo=p)); L += it; p += 1
-                if len(it) < 100: break
-            D[f'{op.split("/")[0]}|{y}|{d}'] = L
-    save('pop', D)
+    end = time.time() + 14 * 60; S = {}
+    def one(q):
+        op, y, d, p = q
+        if time.time() > end: return q, None
+        try: return q, its(go(B + op, stdgCd=DONG[d], srchFrYm=y, srchToYm=y, lv=4, regSeCd=1, type='JSON', numOfRows=100, pageNo=p))
+        except Exception as e: return q, None
+    OP = (('stdgPpltnHhStus/selectStdgPpltnHhStus', '202611'), ('stdgSexdAgePpltn/selectStdgSexdAgePpltn', '202611'), ('stdgPpltnHhStus/selectStdgPpltnHhStus', '202610'))
+    with cf.ThreadPoolExecutor(4) as ex:
+        for op, y in OP:
+            p, left = 1, list(DONG)
+            while left and time.time() < end:
+                R = list(ex.map(one, [(op, y, d, k) for d in left for k in range(p, p + 3)])); full = {}
+                for (o, yy, d, k), r in R:
+                    if r is None: S[f'{o}|{yy}|{d}|{k}'] = 1; full.setdefault(d, []).append(0); continue
+                    D.setdefault(f'{o.split("/")[0]}|{yy}|{d}', []).extend(r[0]); full.setdefault(d, []).append(len(r[0]))
+                left = [d for d in left if full.get(d) and full[d][-1] == 100]; p += 3; print(op[:12], y, p, left, flush=True)
+                if p > 40: break
+    print('실패', len(S), list(S)[:8]); save('pop', D)
+def tel():
+    B = 'https://apis.data.go.kr/1613000/'; W = json.load(open('.github/scripts/fee_map.json')); F = json.load(open('okjeong/fee.json')); D = {}
+    for n in ('옥정센트럴파크푸르지오', '세영리첼레이크파크', '옥정천년나무16단지', 'e편한세상 옥정메트로포레', '옥정린파밀리에', '회천 디에트르 센트럴시티', '덕계역 금강펜테리움 센트럴파크', '양주덕계푸르지오', '고읍 우미린', '봉우마을 주공5단지', '고읍 휴먼시아 7단지', '양주자이 7단지'):
+        y = F[n]['ym']
+        for ym in (y, f'{int(y[:4]) - 1}{y[4:]}'):
+            try: r = its(go(B + 'AptCmnuseManageCostServiceV3/getHsmpTaxdueInfoV3', kaptCode=W[n][0], searchDate=ym, _type='json'))[0]; D[f'{n}|{ym}'] = {k.replace('tel', 't_e_l'): v for k, v in (r[0] if r else {}).items() if k not in ('kaptCode', 'kaptName')}
+            except Exception as e: print(n, ym, type(e).__name__)
+    save('tel', D)
 def xml(b, tag='item'):
     return [{c.tag: (c.text or '').strip() for c in i} for i in ET.fromstring(b).iter(tag)]
 def kid():
@@ -130,5 +148,5 @@ def ev():
         try: D['beds' + y] = xml(go('https://apis.data.go.kr/B552657/ErmctInfoInqireService/getEmrrmRltmUsefulSckbdInfoInqire', STAGE1='경기도' if y == '41' else '서울특별시', numOfRows=300, pageNo=1))
         except Exception as e: print('beds', y, type(e).__name__)
     save('ev', D)
-try: {'deal': deal, 'kapt': kapt, 'pop': pop, 'kid': kid, 'ev': ev}[sys.argv[1]]()
+try: {'deal': deal, 'kapt': kapt, 'pop': pop, 'tel': tel, 'kid': kid, 'ev': ev}[sys.argv[1]]()
 except Exception as e: print('멈춤', type(e).__name__, str(e)[:100])   # 실패로 끝내면 사용자에게 메일이 감
