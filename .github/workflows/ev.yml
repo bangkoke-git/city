@@ -1,7 +1,7 @@
 name: 전기차 충전소와 응급실 자리 받아 오기
 on:
   schedule:
-    - cron: '27 18 * * *'   # 한국 시간 날마다 03:27. 한 번 못 받아도 앞 자료를 그대로 두고 다음 날 다시
+    - cron: '33 17 * * *'   # 한국 시간 날마다 02:33(기본 정보 info.yml이 이 대수를 쓰므로 그 앞에). 한 번 못 받아도 앞 자료를 그대로 두고 다음 날 다시
   push:
     branches: [main]
     paths: ['.github/scripts/ev.py', '.github/workflows/ev.yml', 'okjeong/near.json']

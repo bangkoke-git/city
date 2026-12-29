@@ -71,7 +71,11 @@ def up(NAME, js, key, bind, cls, paths):
             if good == 3:
                 break
     for p in paths:
-        c, o, t = ask(url + p, 'https://bangkoke-git.github.io')
+        for _ in range(4):   # 새 코드가 퍼지는 동안에는 가끔 404가 섞임
+            c, o, t = ask(url + p, 'https://bangkoke-git.github.io')
+            if c == 200:
+                break
+            time.sleep(8)
         print('/' + p, c, hide(t)[:1200])
         good = good if c == 200 else 0
     c, o, _ = ask(url + paths[0], 'https://example.com')
