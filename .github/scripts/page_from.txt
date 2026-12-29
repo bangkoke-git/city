@@ -4,7 +4,7 @@ okjeong/daycare.json a9b9f79b18f584e5ce2cf8acebb52b23bf9c7bf0
 okjeong/deal.json c32d0a4bafde9c897882ae9dbe2141a63724918e
 okjeong/fee.json 9973827052880f1bd36898f651a7e0916c7e012f
 okjeong/hosp.json 2b511a24e8de80fcdadf22855dc27b3faa2ce32c
-okjeong/info.json b0ccbe72154d4eeb0cb449c88b2fff4aea7a94d0
+okjeong/info.json 7feda697f8a820965c8fd8b79a5a1fb2b0f8a56a
 okjeong/kid.json 819ee4c67650372d7bd73697503dea530d71c872
 okjeong/kinder.json a427e2043152b8902765571b8184f649a5fe14b6
 okjeong/pop.json 296ead0156116f1756089d732435e712126784e8
