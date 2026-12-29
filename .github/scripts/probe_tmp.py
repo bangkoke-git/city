@@ -1,10 +1,11 @@
 import os,sys,json,re,urllib.request,urllib.parse,collections,gzip,base64,concurrent.futures as cf
 sys.path.insert(0,'.github/scripts')
 K=os.environ['DATA_GO_KR_KEY'].strip(); K=K if '%' in K else urllib.parse.quote(K,safe='')
+what=sys.argv[1]
 def get(u,**q):
-    for n in range(3):
+    for n in range(2):
         try:
-            with urllib.request.urlopen(urllib.request.Request(u+'?serviceKey='+K+'&'+urllib.parse.urlencode(q),headers={'User-Agent':'Mozilla/5.0'}),timeout=60) as f: return f.read().decode('utf-8','replace')
+            with urllib.request.urlopen(urllib.request.Request(u+'?serviceKey='+K+'&'+urllib.parse.urlencode(q),headers={'User-Agent':'Mozilla/5.0'}),timeout=20 if what.startswith('er') else 60) as f: return f.read().decode('utf-8','replace')
         except urllib.error.HTTPError as e: r='HTTP %d '%e.code+e.read().decode('utf-8','replace')[:300]
         except Exception as e: r='ERR '+type(e).__name__
     return r.replace(K,'KEY')
@@ -13,11 +14,11 @@ def dump(tag,s):
     for i in range(0,len(b),4000): print('@'+tag+'@'+b[i:i+4000])
     print('END',tag,flush=True)
 what=sys.argv[1]
-if what=='er':
-    for op in ('getEmrrmRltmUsefulSckbdInfoInqire','getEgytListInfoInqire'):
-        for a,b in (('경기도','양주시'),('경기도','의정부시'),('경기도','동두천시'),('경기도','포천시'),('경기도','남양주시')):
-            dump(op[3:8]+b,get('https://apis.data.go.kr/B552657/ErmctInfoInqireService/'+op,STAGE1=a,STAGE2=b,Q0=a,Q1=b,numOfRows=50,pageNo=1))
-    dump('erall',get('https://apis.data.go.kr/B552657/ErmctInfoInqireService/getEmrrmRltmUsefulSckbdInfoInqire',STAGE1='경기도',numOfRows=200,pageNo=1))
+if what.startswith('er'):
+    U='https://apis.data.go.kr/B552657/ErmctInfoInqireService/'
+    J=[('BED',U+'getEmrrmRltmUsefulSckbdInfoInqire',dict(STAGE1='경기도',numOfRows=200,pageNo=1)),('BEDY',U+'getEmrrmRltmUsefulSckbdInfoInqire',dict(STAGE1='경기도',STAGE2='양주시',numOfRows=50,pageNo=1)),('LIST',U+'getEgytListInfoInqire',dict(Q0='경기도',numOfRows=200,pageNo=1)),('LOC',U+'getEgytLcinfoInqire',dict(WGS84_LON='127.06',WGS84_LAT='37.83',numOfRows=30,pageNo=1))]
+    with cf.ThreadPoolExecutor(4) as ex:
+        for j,r in zip(J,ex.map(lambda j:get(j[1],**j[2]),J)): dump(what+j[0],r)
 if what=='ev':
     dump('evinfo',get('https://apis.data.go.kr/B552584/EvCharger/getChargerInfo',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON'))
     dump('evstat',get('https://apis.data.go.kr/B552584/EvCharger/getChargerStatus',pageNo=1,numOfRows=9999,period=10,zcode='41',zscode='41630',dataType='JSON'))
