@@ -245,6 +245,20 @@ def opened(plan, want):
     return {k: c for k, c in out.items() if list(out.values()).count(c) == 1}
 
 
+def chargers(names):
+    """충전기 대수는 한국환경공단에 등록된 것(ev.json, 지금 비었는지도 나오는 자료)이 있으면 그것으로 [지상, 지하]. K-apt는 관리사무소가 적어 늦을 때가 있음.
+    단지 창의 '기본 정보'와 '지금 몇 대 비어 있음', 순위, 비교가 모두 같은 수를 쓰게(2026-12-29)"""
+    try:
+        got = {re.sub(r'\s+', '', s[1]): s[9] for s in json.load(open('okjeong/ev.json', encoding='utf-8'))['s'] if s[1]}
+    except Exception:
+        return
+    for n, v in names.items():
+        U = got.get(re.sub(r'\s+', '', n))
+        if U and v:
+            low = sum(len(u[3].split()) for u in U if u[2] < 0)
+            v['ev'] = [sum(len(u[3].split()) for u in U) - low, low]
+
+
 def main():
     try:
         cur = json.load(open(OUT, encoding='utf-8'))
@@ -353,6 +367,7 @@ def main():
             print('통학구역 자료에 없는 자리', n)
             if n in NEAR:
                 v['sc'], v['pick'] = [NEAR[n]], 1
+    chargers(new)
     mid = {k: v for k, v in json.load(open(os.path.join(fee.HERE, 'mid_map.json'), encoding='utf-8')).items() if k != '_'}   # 중학군: 배정 초등학교로 지원할 수 있는 중학교를 찾음(지도의 단지 창·학교 창, page.py)
     head = {'zone': date, 'zid': zid, 'day': cur.get('day', '') if miss else day, 'v': cur.get('v', '') if lost else hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:8], 'mid': mid, 'rk': {k: t for k, t in kinds['mean'].items() if any(k in (v.get('rk') or '').split('·') for v in new.values())}}   # 하나라도 못 받았으면 다음 차례에 다시. v = 받는 코드의 지문: 받는 법을 고쳐서 달라진 값을 '바뀐 점수'로 세지 않게(score_log.js)
     new = {**head, 'names': {n: v for n, v in new.items() if v}}

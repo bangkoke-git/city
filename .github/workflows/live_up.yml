@@ -1,0 +1,20 @@
+name: 전기차 충전기·응급실 중계 서버 올리기
+on:
+  push:
+    branches: [main]
+    paths: ['.github/live/worker.js', '.github/scripts/live_up.py', '.github/scripts/rail_up.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: live_up, cancel-in-progress: false }
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/live_up.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
