@@ -40,3 +40,15 @@ if what=='full':
     import subprocess
     r=subprocess.run([sys.executable,'.github/scripts/deal.py'],capture_output=True,text=True); print('끝',r.returncode,r.stderr[-1500:].replace(K,'KEY')); print('\n'.join(r.stdout.splitlines()[-6:])[:3000])
     dump('fdeal',open('okjeong/deal.json').read()); dump('fall',open('okjeong/deal_all.json').read())
+
+if what=='live':
+    import time
+    def w(p):
+        t=time.time()
+        try: r=urllib.request.urlopen(urllib.request.Request('https://yangju-live.yangju3d.workers.dev/'+p,headers={'User-Agent':'Mozilla/5.0','Origin':'https://bangkoke-git.github.io'}),timeout=40).read().decode()
+        except Exception as e: r='ERR '+type(e).__name__+str(getattr(e,'code',''))
+        print(p,round(time.time()-t,2),'초',len(r)); return r
+    a=w('e'); dump('wh',w('h')); time.sleep(130); b=w('e'); dump('we',b); dump('raw',get('https://apis.data.go.kr/B552584/EvCharger/getChargerInfo',pageNo=1,numOfRows=9999,zcode='41',zscode='41630',dataType='JSON'))
+    print(a[:80],b[:80])
+if what=='files':
+    dump('evj',open('okjeong/ev.json').read()); dump('erj',open('okjeong/er.json').read())
