@@ -189,12 +189,13 @@ def deals(T, D, name='', slug=''):
     tips = [('' if sold else '이 단지는 매매 신고가 없어요. 임대 아파트라면 사고팔 수 없고, 임대료도 주변 시세와 다를 수 있어요. '),
             ('<b>직거래</b>는 부동산을 거치지 않은 거래라 시세보다 쌀 수 있어요. ' if '직거래' in rows else ''), ('<b>갱신</b>은 살던 사람이 다시 맺은 계약이에요. ' if '갱신' in rows else '')]
     # 비싸게 거래된 동(2026-12-29 사용자 "눌러서 지도의 상세페이지에서 볼 수 있게 근질근질하게"): 동 번호와 값은 여기 적지 않음. 올릴 동이 있는 단지에만
-    H = (D.get('dong') or {}).get(name); F = (D.get('floor') or {}).get(name); extra = ''
+    H = (D.get('dg') or {}).get(name); F = (D.get('fl') or {}).get(name); extra = ''
+    py = lambda a: next((size(t) for t in T if t[0] == a), f'전용 {int(a + 1e-6)}㎡')
     if H:
-        extra += f'<a class="dgQ" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=dong" data-c="상세보기 / 비싸게 거래된 동"><b>👑 우리 단지에서 더 비싸게 팔린 동은?</b><span aria-hidden="true"><i>?</i>동<em>+???만</em></span><small>층과 때를 맞춰 견줘 보니 {len(H[1])}개 동이 눈에 띄었어요. 지도에서 확인하기 ›</small></a>'
+        extra += f'<a class="dgQ" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=dong" data-c="상세보기 / 비싸게 거래된 동"><b>👑 우리 단지 {"·".join(py(h[0]) for h in sorted(H)).replace("평형·", "·")}에서 더 비싸게 팔린 동은?</b><span aria-hidden="true"><i>?</i>동<em>+???만</em></span><small>같은 평형끼리 층과 때를 맞춰 견줘 보니 {sum(len(h[1]) for h in H)}개 동이 눈에 띄었어요. 지도에서 확인하기 ›</small></a>'
     if F:
-        sign = lambda v: '비슷' if not v else ('+' if v > 0 else '−') + f'{abs(v):,}만'
-        extra += f'<h3 class="flH">층에 따른 값 차이 <small>매매 · 전용 {int(F[0] + 1e-6)}㎡ · 참고</small></h3><table class="flT"><tbody>' + ''.join(f'<tr><th scope="row">{f"{r[0]}~{r[1]}층" if r[1] else f"{r[0]}층 이상"}</th><td>{"기준" if len(r) > 4 else sign(r[2])}</td><td>{r[3]}건</td></tr>' for r in F[1]) + '</tbody></table>'
+        F, many = F[0], len(F) > 1; sign = lambda v: '비슷' if not v else ('+' if v > 0 else '−') + f'{abs(v):,}만'
+        extra += f'<h3 class="flH">{py(F[0])} 층에 따른 값 차이 <small>매매 · 참고</small></h3><table class="flT"><tbody>' + ''.join(f'<tr><th scope="row">{f"{r[0]}~{r[1]}층" if r[1] else f"{r[0]}층 이상"}</th><td>{"기준" if len(r) > 4 else sign(r[2])}</td><td>{r[3]}건</td></tr>' for r in F[1]) + '</tbody></table>' + ('<p class="flP">모든 평형의 거래로 층 차이를 재고 이 평형 값으로 바꿨어요. 다른 평형은 지도의 시세 칸에 있어요.</p>' if many else '')
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
 {extra}
@@ -393,7 +394,7 @@ def main():
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
     A = get('aca')
     I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
-    D['pre'], D['dong'], D['floor'], D['rank'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dong', 'floor', 'rank'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
+    D['pre'], D['dg'], D['fl'], D['rank'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dg', 'fl', 'rank'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
     no = [p['name'] for p in L if not photo(p['slug'])]
     if no:
         print('사진이 없어 이번에 뺀 곳:', no)
