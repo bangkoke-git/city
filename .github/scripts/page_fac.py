@@ -117,7 +117,7 @@ def schools(S, SCH, region):
                       row('전교생', f'{n(s[0])}명', ', '.join(f'{i + 1}학년 {n(v)}명' for i, v in enumerate(s[3]))) + row('학급', f'{s[1]}개', '특수학급까지 넣은 수예요' if all_ else '' if k == 's1' else '특수학급은 뺀 수예요') + row('한 반 평균', f'{ten(s[2])}명', '특수학교는 기준이 달라 과밀을 따지지 않아요' if k == 's1' else '한 반 평균이 28명을 넘거나 같으면 과밀이에요(교육부 기준)' if over else ''), more, k, '<em class="t o">과밀</em>' if over else '')
             it.v = s[0]
         out.append(it)
-    return sorted(out, key=lambda q: (-q.v, q.n)), dict(src='출처: 학교알리미 2026년 공시. 한 반 평균은 학교에 따라 특수학급을 넣거나 뺀 숫자라 조금 다를 수 있어요.')
+    return sorted(out, key=lambda q: (-q.v, q.n)), dict(src='출처: 학교알리미 2026년 공시. 학급 수와 한 반 평균은 특수학급을 뺀 숫자예요.')
 
 
 TEXT = {   # 두 번째 고르기 [(글자, 이름)], 차례 설명, 설명 글
