@@ -84,7 +84,7 @@ def live():
     """지도의 점수 코드를 그대로 떼어 apt/live.js로. 못 찾으면 멈춤(옛 계산식으로 지도와 다른 점수가 나오는 일 없게)"""
     s = open('okjeong/index.html', encoding='utf-8').read()
     S, code = re.findall(r'<script>(.*?)</script>', s, re.S), []
-    for k in ('__sch', '__find', '__rank', '__kid', '__live', '__near', '__fit'):   # 차례 = 뒤엣것이 앞엣것을 씀
+    for k in ('__sch', '__find', '__rank', '__kid', '__live', '__near', '__fit', '__now', '__rcp'):   # 차례 = 뒤엣것이 앞엣것을 씀
         hit = [t for t in S if re.search(rf'window\.{k}\s*=[^=]', t)]
         if len(hit) != 1:
             raise SystemExit(f'지도에서 {k} 코드를 하나로 못 찾음: {len(hit)}개')
@@ -193,6 +193,8 @@ def deals(T, D, name='', slug=''):
     py = lambda a: next((size(t) for t in T if t[0] == a), f'전용 {int(a + 1e-6)}㎡')
     if H:
         extra += f'<a class="dgQ" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=dong" data-c="상세보기 / 비싸게 거래된 동"><b>👑 우리 단지 {"·".join(py(h[0]) for h in sorted(H)).replace("평형·", "·")}에서 더 비싸게 팔린 동은?</b><span aria-hidden="true"><i>?</i>동<em>+???만</em></span><small>같은 평형끼리 층과 때를 맞춰 견줘 보니 {sum(len(h[1]) for h in H)}개 동이 눈에 띄었어요. 지도에서 확인하기 ›</small></a>'
+    if any(U.get(t[0]) for t in T):   # 집값 영수증(2026-12-29 사용자): 답은 가리고 지도에서. 견줄 짝이 없으면 live.js가 칸을 지움
+        extra += f'<div class="ftM" id="rcQ" data-n="{esc(name)}" data-s="{slug}"></div>'
     if F:
         F, many = F[0], len(F) > 1; sign = lambda v: '비슷' if not v else ('+' if v > 0 else '−') + f'{abs(v):,}만'
         extra += f'<h3 class="flH">{py(F[0])} 층에 따른 값 차이 <small>매매 · 참고</small></h3><table class="flT"><tbody>' + ''.join(f'<tr><th scope="row">{f"{r[0]}~{r[1]}층" if r[1] else f"{r[0]}층 이상"}</th><td>{"기준" if len(r) > 4 else sign(r[2])}</td><td>{r[3]}건</td></tr>' for r in F[1]) + '</tbody></table>' + ('<p class="flP">모든 평형의 거래로 층 차이를 재고 이 평형 값으로 바꿨어요. 다른 평형은 지도의 시세 칸에 있어요.</p>' if many else '')
