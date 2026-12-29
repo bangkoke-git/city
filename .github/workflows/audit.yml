@@ -1,0 +1,21 @@
+name: 숫자 점검용 원래 자료(잠깐 쓰고 지움)
+on:
+  push:
+    branches: ['claude/project-thread-v5vvn1']
+    paths: ['.github/audit/raw.py']
+permissions: { contents: read }
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy: { fail-fast: false, matrix: { k: [deal, kapt, pop, kid, ev] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/audit/raw.py ${{ matrix.k }}
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          KINDER_KEY: ${{ secrets.KINDER_KEY }}
+          NEIS_KEY: ${{ secrets.NEIS_KEY }}
+          CHILDCARE_KEY: ${{ secrets.CHILDCARE_KEY }}
+      - uses: actions/upload-artifact@v4
+        with: { name: 'raw-${{ matrix.k }}', path: raw/, retention-days: 1, if-no-files-found: ignore }
