@@ -12,7 +12,7 @@ on:
 permissions:
   contents: write
   actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
-concurrency: { group: kid, cancel-in-progress: false }
+concurrency: { group: "kid-${{ github.ref_name }}", cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
