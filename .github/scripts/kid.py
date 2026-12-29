@@ -421,7 +421,7 @@ def life_kind(i):
 
 # ----- 우리 동네 가게(okjeong/shop.json, 2026-12-29 사용자. 지도는 sims/shop/block.html) {at, q: {종류: [[이름, x, z]…]}}. 치과와 약국은 clinic.json이 더 정확해서 거기서 -----
 # 종류 = [글자, 상가 자료의 갈래, 이름에 있어야 할 말, 이름에 있으면 뺄 말]. '반찬/식료품' 갈래는 도매·식자재가 반쯤 섞여 있어 뺌(2026-12-29에 46곳을 읽어 봄)
-SKIND = [('cafe', '카페', '', ''), ('bread', '빵/도넛', '', '와플|핫도그|꽈배기|꽈베기|꽈도|꽈백|호두|도로케|고로케|마카롱|푸드$|지게차|초코'), ('hair', '미용실', '', '네일|왁싱|태닝'), ('wash', '세탁소', '', '유모차|카시트|식품|슈즈'), ('cvs', '편의점', '세븐|씨유|CU|GS|지에스|이마트24|미니스톱', '마트$|슈퍼'), ('meat', '정육점', '', '도매|디앤씨|푸드|생닭|유통$'), ('eye', '안경렌즈 소매업', '', '아이마트')]
+SKIND = [('cafe', '카페', '', '네일|스터디'), ('bread', '빵/도넛', '', '와플|핫도그|꽈배기|꽈베기|꽈도|꽈백|호두|도로케|고로케|마카롱|푸드$|지게차|초코'), ('hair', '미용실', '', '네일|왁싱|태닝'), ('wash', '세탁소', '', '유모차|카시트|식품|슈즈'), ('cvs', '편의점', '세븐|씨유|CU|GS|지에스|이마트24|미니스톱', '마트$|슈퍼'), ('meat', '정육점', '', '도매|디앤씨|푸드|생닭|유통$'), ('eye', '안경렌즈 소매업', '', '아이마트')]
 BRAND = [('세븐', '세븐'), ('씨유|CU', '씨유'), ('GS|지에스', '지에스'), ('이마트24', '이마트24'), ('파리바게', '파리'), ('뚜레', '뚜레'), ('크린토피아', '크린토피아')]
 
 
@@ -431,7 +431,7 @@ def shops():
         out = []
         for i in sorted(LIFE, key=lambda i: (i.get('bizesNm') or '', i.get('bizesId') or '')):
             n = (i.get('bizesNm') or '').strip()
-            if i.get('indsSclsNm') != kind or not n or yes and not re.search(yes, n) or no and re.search(no, n):
+            if i.get('indsSclsNm') != kind or not n or re.search(r'업소명|\d호$|^빵/도넛$', n) or yes and not re.search(yes, n) or no and re.search(no, n):
                 continue
             x, z = place(float(i['lat']), float(i['lon'])); b = next((v for r, v in BRAND if re.search(r, n)), re.sub(r'\W|양주|옥정|덕정|고읍|덕계', '', n)[:3])
             if inside(x, z) and not any(b == q[3] and math.hypot(x - q[1], z - q[2]) < 40 for q in out):   # 같은 가게가 두 이름으로 올라온 것은 하나로
