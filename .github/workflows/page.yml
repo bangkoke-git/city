@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
     paths: ['okjeong/index.html', 'apt/p.css', 'apt/p.js', 'aca/a.css', 'aca/a.js', 'fac/f.css', 'fac/f.js', '.github/scripts/page_fac.py', '.github/scripts/page_aca.py', '.github/scripts/page.py', '.github/scripts/page_shot.js', '.github/scripts/page_live.js', '.github/scripts/page_live_check.js', '.github/scripts/score_log.js', '.github/scripts/rank_log.js', '.github/workflows/page.yml']   # 지도를 게시하면 새 단지의 사진과 페이지를 바로 만듦
+  workflow_run:   # 낮에 시세·관리비·인구·학교와 병원 자료가 바뀌면 소개 페이지도 바로 따라감(2026-12-29 점검: 지도와 페이지의 숫자가 다음 날 새벽까지 달랐음)
+    workflows: ['실거래가 받아 오기', '관리비 받아 오기', '거주 인구·나이대 받아 오기', '아이와 살기 자료 받아 오기', '단지 기본 정보 받아 오기']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       shoot: { description: '사진을 다시 찍을 단지의 짧은 이름(띄어쓰기로 나눔). 비우면 사진이 없거나 공사장이 완성 모습으로 바뀐 곳만', default: '' }
@@ -18,7 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ github.ref_name }}' }   # 줄 서서 기다린 뒤에는 앞 작업이 저장한 것까지 받음. 없으면 score.json이 부딪혀 저장이 막힘(2026-12-28)
+      - name: 자료가 지난번 페이지와 같으면 여기서 끝
+        id: new
+        run: |
+          git ls-tree HEAD okjeong/{deal,fee,pop,info,types,kid,aca,hosp,care,kinder,daycare}.json | awk '{print $4, $3}' > /tmp/from.txt
+          [ "$GITHUB_EVENT_NAME" = workflow_run ] && cmp -s /tmp/from.txt .github/scripts/page_from.txt && { echo '바뀐 자료 없음'; exit 0; }
+          cp /tmp/from.txt .github/scripts/page_from.txt; echo 'go=1' >> "$GITHUB_OUTPUT"
       - name: 새 단지 사진
+        if: steps.new.outputs.go
         env:
           SHOOT: ${{ inputs.shoot }}
         run: |
@@ -29,12 +40,16 @@ jobs:
           npm i --no-save --prefix /tmp/pw playwright-core@1.56.1
           NODE_PATH=/tmp/pw/node_modules node .github/scripts/page_shot.js "$need"
       - run: python3 .github/scripts/page.py
+        if: steps.new.outputs.go
       - name: 거주 점수 검사(틀리면 저장하지 않음)
+        if: steps.new.outputs.go
         run: node .github/scripts/page_live_check.js
       - name: 지난번보다 달라진 점수 적기
+        if: steps.new.outputs.go
         run: node .github/scripts/score_log.js
       - name: 순위의 오르내림에 쓸 옛 순위 만들기
+        if: steps.new.outputs.go
         run: node .github/scripts/rank_log.js && node .github/scripts/page_live_check.js
       - name: 바뀌었으면 저장(main에서만)
-        if: github.ref == 'refs/heads/main'
-        run: bash .github/scripts/save.sh '단지 소개 페이지 자동 갱신' apt aca fac sitemap.xml okjeong/score.json okjeong/rank.json .github/scripts/sch_log.json
+        if: steps.new.outputs.go && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/save.sh '단지 소개 페이지 자동 갱신' apt aca fac sitemap.xml okjeong/score.json okjeong/rank.json .github/scripts/sch_log.json .github/scripts/page_from.txt
