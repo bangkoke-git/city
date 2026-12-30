@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '15 18 * * *'   # 매일 한국 시간 03:15. 새 달 파일은 보통 다음 달 초에 올라옴. 이미 받았으면 금방 끝남
   push:
-    branches: [main, claude/project-thread-6uefjj]
+    branches: [main]
     paths: ['.github/scripts/ride.py', '.github/workflows/ride.yml']
   workflow_dispatch:
     inputs:
