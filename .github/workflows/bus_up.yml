@@ -1,8 +1,8 @@
-name: 광역버스 실시간 중계 서버 올리기
+name: 광역버스·시내버스 실시간 중계 서버 올리기
 on:
   push:
     branches: [main]
-    paths: ['.github/bus/worker.js', '.github/scripts/bus_up.py', '.github/scripts/rail_up.py', 'okjeong/bus.json']
+    paths: ['.github/bus/worker.js', '.github/scripts/bus_up.py', '.github/scripts/rail_up.py', 'okjeong/bus.json', 'okjeong/cbus.json']
   workflow_dispatch:
 permissions:
   contents: read
