@@ -1,0 +1,16 @@
+name: 시내버스 자료 시험(잠깐)
+on:
+  push:
+    branches: ['claude/project-thread-yx1zif']
+    paths: ['.github/scripts/cbus_probe.py']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/cbus_probe.py
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
