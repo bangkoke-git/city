@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""국토부 버스 자료(TAGO)가 받아지는지 시험(합치기 전에 지움). 인증키는 절대 찍지 않음"""
-import os, time, urllib.parse, urllib.request, urllib.error
-K = os.environ['DATA_GO_KR_KEY']; KQ = K if '%' in K else urllib.parse.quote(K, safe='')
-def get(p, **q):
-    u = 'https://apis.data.go.kr/' + p + '?serviceKey=' + KQ + '&' + urllib.parse.urlencode({**q, '_type': 'json'})
-    for n in range(4):
+"""정류장마다 어떤 노선이 몇째로 서는지 한 번씩 물음(합치기 전에 지움). 인증키는 절대 찍지 않음"""
+import json, os, time, urllib.parse, urllib.request
+def read(s):
+    x = json.loads(s)['response']; b = x.get('msgBody') or {}; L = b.get('busArrivalList') or [] if isinstance(b, dict) else []
+    L = [L] if isinstance(L, dict) else L
+    return int(x['msgHeader']['resultCode']), [[str(a.get('routeId')), str(a.get('routeName')), a.get('routeTypeCd'), a.get('staOrder'), a.get('turnSeq'), str(a.get('routeDestId')), a.get('routeDestName'), a.get('flag'), a.get('crowded1'), a.get('remainSeatCnt1'), a.get('predictTime1')] for a in L]
+def main():
+    K = os.environ['DATA_GO_KR_KEY']; U = 'https://apis.data.go.kr/6410000/busarrivalservice/v2/getBusArrivalListv2?serviceKey=' + (K if '%' in K else urllib.parse.quote(K, safe='')) + '&format=json&stationId='; bad = 0
+    for i in open('.github/scripts/cbus_ids.txt').read().split():
         try:
-            with urllib.request.urlopen(u, timeout=20) as r: s = r.read().decode('utf-8', 'replace'); break
-        except urllib.error.HTTPError as e: s = 'HTTP %d ' % e.code + e.read().decode('utf-8', 'replace').replace('\n', ' '); break
-        except Exception as e: s = 'ERR ' + type(e).__name__; time.sleep(3)
-    print(p.split('/')[-2:], s.replace(K, '*').replace(KQ, '*')[:900], flush=True)
-get('1613000/BusRouteInfoInqireService/getRouteNoList', cityCode='31260', numOfRows='200')
-get('1613000/BusRouteInfoInqireService/getRouteAcctoThrghSttnList', cityCode='31260', routeId='GGB235000004', numOfRows='300')
-get('1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList', cityCode='31260', nodeId='GGB235000868', numOfRows='30')
-get('1613000/BusLcInfoInqireService/getRouteAcctoBusLcList', cityCode='31260', routeId='GGB235000113', numOfRows='30')
-get('1613000/BusSttnInfoInqireService/getSttnThrghRouteList', cityCode='31260', nodeid='GGB235000868', numOfRows='30')
+            with urllib.request.urlopen(U + i, timeout=15) as r: s = r.read()
+        except Exception as e: r = [i, type(e).__name__ + str(getattr(e, 'code', '')), []]; bad += 1
+        else: r = [i, *read(s)]
+        print('@@' + json.dumps(r, ensure_ascii=False, separators=(',', ':')), flush=True)
+        if bad > 5: break   # 자꾸 안 되면 더 묻지 않음
+        time.sleep(0.5)
+if __name__ == '__main__': main()
