@@ -1,58 +1,35 @@
 name: 관리비 받아 오기
-on: { workflow_dispatch: }
-permissions: { contents: read }
+on:
+  schedule:
+    - cron: '20 17,23,5,11 * * *'   # 한국 시간 02:20 · 08:20 · 14:20 · 20:20 (정부 서버 연결이 안 되는 날이 있어 하루 네 번 확인, 새 달이 없으면 금방 끝남)
+  workflow_dispatch:
+    inputs:
+      try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
+      past: { description: '--past를 적으면 지난 1년만 채움(30분까지)', default: '' }
+permissions:
+  contents: write
+  actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
+concurrency: { group: fee, cancel-in-progress: false }
 jobs:
-  a:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    outputs: { ok: '${{ steps.r.outputs.ok }}' }
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@v4
-      - id: r
-        continue-on-error: true
+      - id: run   # 3일 내내 못 받거나, 같은 곳이 일주일 넘게 빠지거나, 스크립트가 고장 나면 알림(steady.py)
+        run: python3 .github/scripts/steady.py fee 3 ${{ inputs.past && 34 || 18 }} python3 .github/scripts/fee.py $PAST
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRY: ${{ inputs.try }}
+          PAST: ${{ inputs.past }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: bash .github/scripts/save.sh '관리비 자동 갱신' okjeong/fee.json okjeong/cost.json .github/miss
+      - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
+        if: steps.run.outputs.alert
+        env:
+          ALERT: ${{ steps.run.outputs.alert }}
         run: |
-          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
-          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
-  b:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    needs: a
-    if: needs.a.outputs.ok != '1' && needs.a.result == 'success'
-    outputs: { ok: '${{ steps.r.outputs.ok }}' }
-    steps:
-      - uses: actions/checkout@v4
-      - id: r
-        continue-on-error: true
-        run: |
-          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
-          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
-  c:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    needs: b
-    if: needs.b.outputs.ok != '1' && needs.b.result == 'success'
-    outputs: { ok: '${{ steps.r.outputs.ok }}' }
-    steps:
-      - uses: actions/checkout@v4
-      - id: r
-        continue-on-error: true
-        run: |
-          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
-          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
-  d:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    needs: c
-    if: needs.c.outputs.ok != '1' && needs.c.result == 'success'
-    outputs: { ok: '${{ steps.r.outputs.ok }}' }
-    steps:
-      - uses: actions/checkout@v4
-      - id: r
-        continue-on-error: true
-        run: |
-          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
-          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
+          echo "::error::$ALERT"
+          exit 1
