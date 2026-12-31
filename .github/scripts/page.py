@@ -203,7 +203,7 @@ def deals(T, D, name='', slug='', top=()):
     # 가격 그래프와 신고가(2026-12-31 사용자): 그래프는 지도에서 보게 이끔. 신고가 = new.json의 hi(deal.py), 지도 시세 칸과 같은 값
     if name and any(t[2] or t[3] or t[4] for t in T):
         q = max(top, key=lambda q: q[2], default=None)
-        extra = f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 가격 그래프"><span><b>{f"🎉 {py(q[0])} 신고가 {won(q[1])} 원" if q else "📈 가격 그래프"}</b><small>{f"{q[2] // 10000}년 {q[2] // 100 % 100}월 · " if q else ""}입주 때부터 매매·전세·월세가 어떻게 움직였는지 봐요</small></span><span class="lvB">상세보기 ›</span></a>' + extra
+        extra = f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 가격 그래프"><span><b>{f"🎉 {py(q[0])} 신고가 {won(q[1])} 원" if q else "📈 가격 그래프"}</b><small>{f"{q[2] // 10000}년 {q[2] // 100 % 100}월 · " if q else ""}그동안 매매·전세·월세가 어떻게 움직였는지 봐요</small></span><span class="lvB">상세보기 ›</span></a>' + extra
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
 {extra}
