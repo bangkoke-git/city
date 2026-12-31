@@ -104,7 +104,7 @@ def museum(s):
 
 
 JOB = {**{n: (f'https://www.libyj.go.kr/{u}/contents.do', library) for n, u in LIB.items()},
-       '옥정호수 스포츠센터': ('https://www.yjuc.or.kr/contents.asp?cIdx=20', sports), '양주국민체육센터': ('https://www.yjuc.or.kr/contents.asp?cIdx=18', sports),
+       '옥정호수 스포츠센터': ('https://www.yjuc.or.kr/sub/content.asp?cIdx=20', sports), '양주국민체육센터': ('https://www.yjuc.or.kr/sub/content.asp?cIdx=18', sports),
        '양주우체국': ('https://www.koreapost.go.kr/488/index.do', post), '회암사지박물관': ('https://www.yangju.go.kr/museum/contents.do?key=1612', museum)}
 FILE = {**{n: f"h_{u.split('/')[0]}" for n, u in LIB.items()}, '옥정호수 스포츠센터': 'c20', '양주국민체육센터': 'c18', '양주우체국': 'p1', '회암사지박물관': 'mu'}
 
