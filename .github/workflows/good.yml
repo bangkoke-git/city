@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '30 19 * * 1,4'   # 한국 시간 화·금 04:30. 정부 목록은 석 달에 한 번 바뀜(다음 2027년 1월 말). 못 받으면 앞 자료를 그대로
   push:
-    branches: [main, claude/project-thread-5bzxxv]
+    branches: [main]
     paths: ['.github/scripts/good.py', '.github/workflows/good.yml']
   workflow_dispatch:
     inputs:
