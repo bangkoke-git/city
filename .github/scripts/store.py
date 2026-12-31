@@ -5,6 +5,7 @@
 store.json {at, g 갈래 묶음, k [[짧은 갈래, 묶음 번호]], b [[x, z, 반폭, 반깊이, 각도, 높이, 건물 이름, 주소, [[층, 이름, 갈래, 해]]]]} / eat.json {at, q {종류: [[이름, x, z]]}} / permit.json {at, new [[이름, 갈래, 층, x, z, 허가 날짜, 건물이나 주소]]}"""
 import collections, concurrent.futures, json, math, os, re, sys, time
 import aca, kid
+from steady import PART, report
 from kid import No, call, place, near, gap, inside, way, TODAY, TEST
 OUT, EAT, PER, STATE = 'okjeong/store.json', 'okjeong/eat.json', 'okjeong/permit.json', '.github/scripts/permit_state.json'   # STATE = 업종마다 마지막으로 받은 허가 줄(하루 못 받아도 이어 쓰려고)
 HERE = os.path.dirname(os.path.abspath(__file__)); GRP = '5590000'   # 양주시
@@ -109,6 +110,7 @@ def main():
             return q[0], digest(q[0], permits(q[0]))
         except No as e:
             print(f'허가 {q[0]}: {e} → 앞 자료를 그대로'); return q[0], None
+    late = []
     with concurrent.futures.ThreadPoolExecutor(2) as X:
         for u, v in X.map(get, PERMIT):
             if v:
@@ -116,7 +118,8 @@ def main():
             if v and len(v['y']) >= len(S.get(u, {}).get('y', [])) * .7:
                 S[u] = v; print('허가', u, '영업', len(v['y']), '층을 아는 곳', sum(1 for q in v['y'] if q[3]), flush=True)
             else:
-                code = kid.MISS
+                code = PART; late.append(u)   # 열 업종 가운데 일부만 빠진 것은 '하루 내내 못 받음'으로 세지 않음(메일이 헛가지 않게, 2026-12-31)
+    report(late)   # 같은 업종만 7일 내내 빠지면 그때 알림(steady.py)
     ON, OFF = collections.defaultdict(list), collections.defaultdict(list)
     for u, *_ in PERMIT:
         for q in S.get(u, {}).get('y', []):
