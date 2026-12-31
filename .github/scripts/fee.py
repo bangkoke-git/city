@@ -8,6 +8,7 @@
 - mon = {달: 그 달 단지 전체 금액(원, 공개 안 됐으면 0)}: 가장 최근 달부터 13달. 관리비 칸의 '1년 전 같은 달'과 '1년 평균'에 씀(2026-12-25). 새 단지는 past()가 지난 달을 저절로 채움
 - cms = {달: 그 달 공용관리비(원)}: 최근 세 달. 거주 점수가 모든 단지의 공용관리비를 같은 달로 견주는 데 씀(2026-12-26). 앞 달이 비어 있으면 한 번 받음
 - no = 공개 기한이 지났는데 K-apt에 아직 없는 달(확인한 것만). 새 달이 올라오면 저절로 사라짐
+- 항목마다의 금액(경비비, 청소비 …)은 okjeong/cost.json(2026-12-31, 관리비 칸의 '항목별 관리비'): names {이름: {ym, i: [KEYS 차례의 금액(원)]}}. ym과 합(공용·개별·장기수선)이 fee.json과 꼭 같을 때만 화면에 나옴. 비었거나 달이 다르면 다시 받음
 - 한 단지라도 받다가 실패하면 그 단지는 지난 값을 그대로 둠.
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
@@ -16,7 +17,7 @@ import concurrent.futures as cf, datetime, http.client, json, os, re, sys, threa
 from steady import MISS, report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = 'okjeong/fee.json'
+OUT, COST = 'okjeong/fee.json', 'okjeong/cost.json'
 KST = datetime.timezone(datetime.timedelta(hours=9))
 NOW = datetime.datetime.now(KST)
 SIGUNGU = '41630'   # 양주시
@@ -28,6 +29,10 @@ INDIV = ('AptIndvdlzManageCostServiceV3', [f'getHsmp{n}V3' for n in (
     'HeatCostInfo HotWaterCostInfo GasRentalFeeInfo ElectricityCostInfo WaterCostInfo WaterPurifierTankFeeInfo DomesticWasteFeeInfo '
     'MovingInRepresentationMtgInfo BuildingInsuranceFeeInfo ElectionOrpnsInfo').split()])
 RESERVE = ('AptRepairsCostServiceV3', ['getHsmpMonthFeeInfoV3'])   # 장기수선충당금 그 달 부과액(sLevy). MonthRetalFee는 이름과 달리 쓴 돈(sUse)이라 안 씀
+
+GROUPS = (('cm', COMMON), ('iv', INDIV), ('rs', RESERVE))
+KEYS = [re.sub(r'^getHsmp|(Cost|Fee)?InfoV3$', '', op) for _, g in GROUPS for op in g[1]]   # cost.json의 금액 차례
+PART = {}   # {단지 코드: (달, [항목마다의 금액])} 이번에 받은 것
 
 
 class ApiError(Exception):
@@ -128,6 +133,13 @@ def group(g, code, ym):
     return round(sum(won(g[0], op, code, ym, True) for op in g[1]))
 
 
+def parts(code, ym):
+    """그 달의 {cm, iv, rs}. 항목마다의 금액은 PART에 남김(합 = 항목들의 합)"""
+    L = [[round(won(g[0], op, code, ym, True)) for op in g[1]] for _, g in GROUPS]
+    PART[code] = (ym, sum(L, []))
+    return {k: sum(v) for (k, _), v in zip(GROUPS, L)}
+
+
 def months():
     y, m = NOW.year, NOW.month
     for _ in range(6):
@@ -177,7 +189,7 @@ def fetch(code, old, full):
             continue
         old = {k: v for k, v in (old or {}).items() if k != 'no'}
         pre = {'pre': [old['ym'], old['cm'] + old['iv'] + old['rs']]} if old and old['ym'] == before(ym) else {}
-        return {**old, **pre, **({'no': no} if no else {}), 'ym': ym, 'cm': group(COMMON, code, ym), 'iv': group(INDIV, code, ym), 'rs': group(RESERVE, code, ym)}, '새로 받음'
+        return {**old, **pre, **({'no': no} if no else {}), 'ym': ym, **parts(code, ym)}, '새로 받음'
     if err:
         raise err
     if old and no:
@@ -284,6 +296,13 @@ def homes_area(u):
     return own, own + sum(a / 1000 if a > BIG else a for a in u['pub'].values())
 
 
+def whole(code, v):
+    """항목마다의 금액이 그 단지의 달·합계와 꼭 같은지"""
+    ym, i = PART.get(code) or ('', [])
+    n = [len(g[1]) for _, g in GROUPS]
+    return ym == v['ym'] and [sum(i[:n[0]]), sum(i[n[0]:n[0] + n[1]]), sum(i[n[0] + n[1]:])] == [v['cm'], v['iv'], v['rs']]
+
+
 def odd(v):
     """평형 목록이 아직 없거나 말이 안 되는 면적이 든 단지 → 다시 받음"""
     return not v.get('ty') or any(t[0] > BIG or t[1] > t[0] * 2 for t in v['ty'])
@@ -357,6 +376,11 @@ def main():
         cur = json.load(open(OUT, encoding='utf-8'))
     except Exception:
         cur = {}
+    try:
+        cost = {k: v for k, v in json.load(open(COST, encoding='utf-8'))['names'].items() if k in want}
+    except Exception:
+        cost = {}
+    PART.update({want[k][0]: (v['ym'], v['i']) for k, v in cost.items() if len(v['i']) == len(KEYS)})
     full = '--full' in sys.argv or (NOW.day in (1, 11, 21) and NOW.hour < 6)   # 그날 첫 차례에만
     got = {want[k][0]: {x: y for x, y in v.items() if x != 'note'} for k, v in cur.items() if k in want}
     only = '--past' in sys.argv   # 지난 달만 채우기(처음 한 번에 많이 받을 때)
@@ -374,6 +398,11 @@ def main():
         except ApiError as e:
             why = '실패(지난 값 유지) ' + str(e); down.append(code)
         v = got.get(code)
+        if v and not whole(code, v) and why.startswith('그대로') and time.time() < end and len(down) < 6:   # 항목마다의 금액이 아직 없음(처음 한 번). 고친 숫자가 있으면 합계도 함께 바뀜
+            try:
+                v.update(parts(code, v['ym']))
+            except ApiError as e:
+                why += ' / 항목 못 받음 ' + str(e)
         if v and not v.get('area'):
             try:
                 size(code, v)
@@ -414,6 +443,11 @@ def main():
             print('MON', code, json.dumps(v['mon']))
     new = {k: {**got[w[0]], **({'note': w[1]} if len(w) > 1 else {})} for k, w in want.items() if got.get(w[0])}
     young(new)
+    price = {k: {'ym': v['ym'], 'i': PART[want[k][0]][1]} for k, v in new.items() if whole(want[k][0], v)}
+    if price and price != cost:
+        with open(COST, 'w', encoding='utf-8') as f:
+            f.write(f'{{"keys": {json.dumps(KEYS)}, "names": {{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, separators=(",", ":"))}' for k, v in price.items()) + '\n}}\n')
+        print('항목별 관리비', len(price), '단지')
     if new and new != cur:
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write('{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in new.items()) + '\n}\n')

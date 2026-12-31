@@ -1,17 +1,24 @@
 name: 관리비 받아 오기
-on:
-  workflow_dispatch:
-    inputs:
-      try: { description: '1', default: '1' }
-      past: { description: '', default: '' }
+on: { workflow_dispatch: }
 permissions: { contents: read }
 jobs:
-  probe:
+  fee:
     runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 32
-    strategy: { fail-fast: false, matrix: { w: [0], r: [0, 1] } }
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/item_probe.py ${{ matrix.w }}
+      - continue-on-error: true
+        run: |
+          timeout 1000 python3 .github/scripts/fee.py; echo "END $?"
+          git diff --stat
         env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
+  cont:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - continue-on-error: true
+        run: |
+          python3 .github/scripts/cont.py; echo "END $?"
+          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
