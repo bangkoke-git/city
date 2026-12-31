@@ -9,4 +9,4 @@ jobs:
     env: {DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', PART: '${{ matrix.n }}/3'}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/zz_probe.py; rm -f okjeong/hira.json; timeout 40m python3 .github/scripts/hira.py --all
+      - run: python3 .github/scripts/zz_probe.py; rm -f okjeong/hira.json; timeout 40m python3 .github/scripts/hira.py --all || echo "못 받음(시험이라 실패로 끝내지 않음)"
