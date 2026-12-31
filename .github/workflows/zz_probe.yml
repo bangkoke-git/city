@@ -10,5 +10,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/${{ matrix.n == 1 && 'deal' || 'offi' }}.py || echo "끝 $?"
         env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
-      - uses: actions/upload-artifact@v4
-        with: { name: 'out${{ matrix.n }}', path: "okjeong/deal*.json\nokjeong/offi.json\nokjeong/new.json\n", retention-days: 2 }
+      - run: tar -cJf /tmp/o.tar.xz $(ls okjeong/deal.json okjeong/deal_all.json okjeong/offi.json okjeong/new.json 2>/dev/null) && echo '@@B' && base64 -w 4000 /tmp/o.tar.xz && echo '@@E'
