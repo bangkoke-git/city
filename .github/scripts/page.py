@@ -154,6 +154,8 @@ def facts(p, I, F, P):
             R.append((t, f'{s[0]} {far(s[1])}', f"{f'''{1 if s[0] == '회천중앙역' else 7}호선, {s[2]}년 개통 예정''' if len(s) > 2 else '1호선'} · 지도에서 곧게 잰 거리라 실제 길은 더 멀어요"))
     if i.get('pk') and i.get('n'):
         R.append(('주차', f"세대당 {i['pk'] / i['n']:.2f}대", ''))
+    if i.get('care'):   # 지도 기본 정보 칸과 같은 숫자(2026-12-31)
+        R.append(('우리 단지를 돌보는 사람', f"{n(sum(i['care']))}명", ', '.join(f'{t} {n(v)}명' for t, v in zip(('관리', '경비', '청소'), i['care']) if v)))
     if f.get('area') and f.get('hh') and f['cm'] + f['iv'] + f['rs']:
         R.append(('관리비', f"한 집 평균 약 {(f['cm'] + f['iv'] + f['rs']) / f['hh'] / 1e4:.1f}만 원".replace('.0만', '만'), f"{f['ym'][:4]}년 {int(f['ym'][4:])}월분. 난방·전기·수도까지 더한 금액이에요"))
     if q:
@@ -167,7 +169,7 @@ def facts(p, I, F, P):
     return R
 
 
-def deals(T, D, name='', slug=''):
+def deals(T, D, name='', slug='', top=()):
     if not T:
         return ''
     # '1년 보통'(2026-12-28): 지도의 순위·시세 칸과 같은 보통 거래가(deal.json rank의 셋째 칸). 지도(rank/block.html LEAST)처럼 3건이 안 되면 안 적음
@@ -198,6 +200,10 @@ def deals(T, D, name='', slug=''):
     if F:
         F, many = F[0], len(F) > 1; sign = lambda v: '비슷' if not v else ('+' if v > 0 else '−') + f'{abs(v):,}만'
         extra += f'<h3 class="flH">{py(F[0])} 층에 따른 값 차이 <small>매매 · 참고</small></h3><table class="flT"><tbody>' + ''.join(f'<tr><th scope="row">{f"{r[0]}~{r[1]}층" if r[1] else f"{r[0]}층 이상"}</th><td>{"기준" if len(r) > 4 else sign(r[2])}</td><td>{r[3]}건</td></tr>' for r in F[1]) + '</tbody></table>' + ('<p class="flP">모든 평형의 거래로 층 차이를 재고 이 평형 값으로 바꿨어요. 다른 평형은 지도의 시세 칸에 있어요.</p>' if many else '')
+    # 가격 그래프와 신고가(2026-12-31 사용자): 그래프는 지도에서 보게 이끔. 신고가 = new.json의 hi(deal.py), 지도 시세 칸과 같은 값
+    if name and any(t[2] or t[3] or t[4] for t in T):
+        q = max(top, key=lambda q: q[2], default=None)
+        extra = f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 가격 그래프"><span><b>{f"🎉 {py(q[0])} 신고가 {won(q[1])} 원" if q else "📈 가격 그래프"}</b><small>{f"{q[2] // 10000}년 {q[2] // 100 % 100}월 · " if q else ""}그동안 매매·전세·월세가 어떻게 움직였는지 봐요</small></span><span class="lvB">상세보기 ›</span></a>' + extra
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
 {extra}
@@ -332,7 +338,7 @@ def page(p, L, I, F, P, D, A, AC):
         body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 실제 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T and V is None:
         body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
-    body += deals(T, D, k, slug) + presale(V, D, name, slug, bool(T))
+    body += deals(T, D, k, slug, D['hi'].get(k, [])) + presale(V, D, name, slug, bool(T))
     if len(ty) > 1:
         body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
     body += types(name, slug)
@@ -405,6 +411,7 @@ def main():
     A = get('aca')
     I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
     D['pre'], D['dg'], D['fl'], D['rank'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dg', 'fl', 'rank'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
+    D['hi'] = {key(k): v for k, v in (get('new').get('hi') or {}).items()}   # 1년 안의 신고가(2026-12-31)
     no = [p['name'] for p in L if not photo(p['slug'])]
     if no:
         print('사진이 없어 이번에 뺀 곳:', no)

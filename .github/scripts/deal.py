@@ -18,6 +18,8 @@
     다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
   dg·fl = 비싸게 거래된 동과 한 층의 값(dong.py)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 사고판 적이 없는 임대 단지만 모든 칸이 같은 줄을 하나로
+okjeong/new.json = 새로 신고된 거래와 신고가(2026-12-31 사용자) {at, d [[단지, 전용, 공급, 갈래 0 매매·1 전세·2 월세·3 분양권, 거래 줄(위와 같은 모양), 처음 본 날(YYYYMMDD), 신고가면 [그전 최고가, 그 계약일]], …] 최근 SHOW일 동안 새로 나타난 것, hi {단지: [[전용, 최고가, 계약일, 층, 그전 최고가, 그 계약일, 공급], …]} 1년 안에 나온 신고가}
+  신고가 = 그 평형의 그전 매매(직거래 빼고, 2006년부터 모두, 옛것은 okjeong/old/)가 LEAST건은 있고 그 모두보다 비싼 것. 처음 거래된 평형은 견줄 것이 없어 안 셈. 취소되면 저절로 빠짐
 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것.
 """
 import collections, concurrent.futures as cf, json, os, re, statistics, sys
@@ -28,6 +30,7 @@ from steady import MISS
 
 OUT, ALL = 'okjeong/deal.json', 'okjeong/deal_all.json'
 MONTHS, KEEP = 24, 3
+NEW, SHOW, LATE = 'okjeong/new.json', 30, 150   # 새 거래를 보여 줄 날수, 계약한 지 이보다 오래된 줄이 새로 보이면 새 단지를 이은 것 따위라 안 셈(일)
 LOWF, LEAST, LOWTOP = 3, 3, 7   # 보통 거래가에서 뺄 층(이 층까지), 빼고 남아야 할 건수, 2년 동안 거래된 가장 높은 층이 이보다 높지 않으면 층이 낮은 단지로 봄
 AREA = ('옥정동', '덕계동', '회정동', '율정동', '회암동', '고암동', '덕정동')   # '안 이은 거래' 기록에 보여 줄 법정동
 
@@ -238,6 +241,85 @@ def rows(sale, rent, dongs=()):
         yield fee.num(r.get('excluUseAr')), 2 if mon else 1, day(r), [dep, mon, *tail] if mon else [dep, *tail]
 
 
+def sid():
+    s = open('okjeong/index.html', encoding='utf-8').read()
+    m = re.search(r'\[\["[^"\]]+","[a-z0-9-]+",-?\d+,-?\d+,\d+', s)
+    return {a[0]: a[1] for a in json.JSONDecoder().raw_decode(s, m.start())[0]}
+
+
+def tops(full):
+    """{(단지, 전용, 매매 줄의 글): [그전 최고가, 그 계약일]}(그 거래가 나왔을 때 신고가였던 것), hi"""
+    S, was, hi = sid(), {}, {}
+    for n, T in full.items():
+        past = {a[0]: a[4] for a in read(f'okjeong/old/{S.get(n)}.json').get('a', []) if a[4]}
+        for t in T:
+            old = past.get(t[0]) or [0, 0, 0, 0]
+            best, seen = old[:2], old[3]
+            last = None
+            for r in sorted((r for r in t[1] if not r[3]), key=lambda r: (r[1], r[0])):
+                if r[1] // 100 <= old[1] // 100 and r[0] <= best[0]:   # 옛 파일에 이미 든 달
+                    continue
+                if seen >= LEAST and r[0] > best[0]:
+                    was[n, t[0], json.dumps(r[:4])] = best
+                    last = [t[0], *r[:3], *best]
+                if r[0] > best[0]:
+                    best = r[:2]
+                seen += 1
+            if last and last[2] > ago(12):
+                hi.setdefault(n, []).append(last)
+    return was, hi
+
+
+def fresh(full, pre, cur_all, cur_pre, sup, today):
+    """새로 신고된 거래: 지난번 파일에 없던 줄. 처음 본 날은 new.json이 기억함"""
+    if not os.path.isdir('okjeong/old'):
+        return None
+    old = read(NEW)
+    key = lambda n, k, r: json.dumps([n, k, r[:4 + (k == 2)]], ensure_ascii=False)   # 등기가 끝나 동이 붙어도 같은 거래
+    day_no = lambda d: __import__('datetime').date(d // 10000, d // 100 % 100, d % 100).toordinal()
+    seen, now = collections.defaultdict(list), day_no(int(today))
+    for x in old.get('d', []):
+        seen[key(x[0], x[3], x[4])].append(x[5])
+    was, hi = tops(full)
+    out = []
+    for A, B, kinds in ((full, cur_all, (0, 1, 2)), (pre, cur_pre, (3,))):
+        for n, T in A.items():
+            if n not in B:
+                continue
+            had = collections.Counter(key(n, k, r) for t in B[n] for k in kinds for r in (t[1] if k == 3 else t[k + 1]))
+            for t in T:
+                for k in kinds:
+                    for r in (t[1] if k == 3 else t[k + 1]):
+                        q = key(n, k, r)
+                        when = r[2] if k == 2 else r[1]
+                        if seen[q]:
+                            s = seen[q].pop()
+                            had[q] -= 1
+                        elif had[q] > 0:
+                            had[q] -= 1
+                            continue
+                        else:
+                            s = int(today)
+                        if now - day_no(s) > SHOW or now - day_no(when) > LATE:
+                            continue
+                        w = was.get((n, t[0], json.dumps(r[:4]))) if k == 0 else None
+                        out.append([n, t[0], sup.get((n, t[0]), 0), k, r, s, *([w] if w else [])])
+    out.sort(key=lambda x: (-x[5], len(x) < 7, -(x[4][2] if x[3] == 2 else x[4][1]), x[0], x[1]))
+    for n, L in hi.items():
+        for x in L:
+            x.append(sup.get((n, x[0]), 0))
+    return {'d': out, 'hi': hi}
+
+
+def save_new(q, today):
+    old = read(NEW)
+    if q is None or q == {k: old.get(k) for k in q}:
+        return
+    with open(NEW, 'w', encoding='utf-8') as f:
+        f.write(f'{{"at": "{today}", "d": [\n' + ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in q['d']) + f'\n], "hi": {lines(q["hi"])}}}\n')
+    print('새 거래', len(q['d']), '신고가', sum(len(x) > 6 for x in q['d']), '/ 1년 신고가', sum(map(len, q['hi'].values())))
+
+
 def read(f):
     try:
         return json.load(open(f, encoding='utf-8'))
@@ -330,6 +412,7 @@ def main():
     high, step = dong.make(deals, flat)   # 빈 dong·floor = 12/29 낮에 열어 둔 옛 화면이 멈추지 않게. 2027년에는 빼도 됨
     print('비싸게 거래된 동', len(high), '단지', json.dumps(high, ensure_ascii=False))
     print('한 층의 값', len(step), '단지')
+    save_new(fresh(full, pre, cur_all, cur.get('pre', {}), {(n, t[0]): t[1] for n, T in names.items() for t in T}, today), today)
     if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step}, full])):
         print('그대로')
         return 0 if ok else MISS

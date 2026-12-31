@@ -1,0 +1,36 @@
+name: 동별 층수와 세대수 받아 오기
+on:
+  schedule:
+    - cron: '45 19 5,19 * *'   # 한국 시간 매달 6일과 20일 04:45
+  push:
+    branches: [main]
+    paths: ['.github/scripts/deal_map.json', '.github/scripts/fee_map.json', '.github/scripts/bld.py', '.github/workflows/bld.yml']
+  workflow_dispatch:
+    inputs:
+      try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
+permissions:
+  contents: write
+  actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
+concurrency: { group: bld, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: run   # 40일 내내 못 받거나 스크립트가 고장 나면 알림(steady.py). 못 받으면 지난 값 그대로
+        run: python3 .github/scripts/steady.py bld 40 25 python3 .github/scripts/bld.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRY: ${{ inputs.try }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: bash .github/scripts/save.sh '동별 층수 자동 갱신' okjeong/bld.json .github/miss
+      - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
+        if: steps.run.outputs.alert
+        env:
+          ALERT: ${{ steps.run.outputs.alert }}
+        run: |
+          echo "::error::$ALERT"
+          exit 1
