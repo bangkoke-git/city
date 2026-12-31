@@ -9,7 +9,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 32
-    strategy: { fail-fast: false, matrix: { w: [a, b] } }
+    strategy: { fail-fast: false, matrix: { w: [0, 1] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/cost_probe.py ${{ matrix.w }}
