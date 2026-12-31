@@ -22,7 +22,7 @@
       const [U, lu, fu] = await Promise.all([Promise.all(R.map(r => r.k && !/, /.test(r.say) ? step(r.k, r.o, name) : null)), p && /위$/.test(p.tag) ? step('home', { reg: p.reg }, name) : null, G && /위$/.test(G.tag) ? step('fut', { reg: G.reg }, name) : null]);
       return { rank: R.map((r, i) => ({ up: U[i], t: r.t, say: r.say, soft: !!r.soft, tab: r.tab || (r.k === 'live' ? 'kid' + r.o.who : TAB[r.k] || 'info') })), live: q && q.s != null ? { up: lu || 0, s: q.s, n: q.I.filter(i => i.p != null).length, place: p ? p.tag : '', say: [p && window.__live.feel(p, q.town), window.__live.MAXN(q), window.__live.moveS(name)].filter(Boolean).join('. ') } : null, fut: F && F.s != null ? { up: fu || 0, s: F.s, why: [window.__live.whyF(A, name, F), window.__live.moveS(name, 1)].filter(Boolean).join('. '), year: window.__live.FY, place: G ? G.tag : '' } : null, kid: (K[name] || []).map((k, i) => ({ t: window.__kid.SHORT[i], s: k.s, est: k.est })) };
     };
-    return { one, live: window.__live, all: () => window.__live.all(), next: () => window.__live.next(), kids: () => window.__kid.all(), near: window.__near, fit: window.__fit, rcp: window.__rcp, shop: window.__shop, rank: window.__rank, sch: window.__sch, find: window.__find };
+    return { one, live: window.__live, all: () => window.__live.all(), next: () => window.__live.next(), kids: () => window.__kid.all(), near: window.__near, cost: window.__cost, fit: window.__fit, rcp: window.__rcp, shop: window.__shop, rank: window.__rank, sch: window.__sch, find: window.__find };
   };
   if (typeof document === 'undefined') module.exports = { make, APT };   // 검사용(page_live_check.js)
   else {
@@ -57,6 +57,12 @@
     fill('nwV', async (E, name, url) => {
       const q = N.vs(await M.rank.calc.fee(), name, -1); if (!q) return false; const [w, s] = N.vsHead(q);
       E.innerHTML = `<a class="nwL" href="${url('fee')}" data-c="관리비 견주기 상세보기"><span><b>💰 관리비가 ${w}${q.word ? '보다' : '과'} ${s}</b><small>${+q.m.slice(4)}월 우리 아파트 ${q.me}만 원, ${q.sort === 'same' ? `${q.reg} 전용 ${q.size}㎡ 평균` : `${q.reg} 평균`} ${q.av}만 원</small></span>${MORE}</a>`; return true;
+    });
+    /* 항목별 관리비와 지금 맡은 업체(2026-12-31). 셈은 지도의 cost/block.html 그대로. 경비·청소·승강기만 짧게, 나머지는 지도에서 */
+    fill('coS', async (E, name, url) => {
+      const Q = M.cost; await Q.load(); const F = await M.rank.calc.fee(), k = name.replace(/\s+/g, ''), D = {}; for (const a in F) D[a.replace(/\s+/g, '')] = F[a]; const d = D[k]; if (!d || !d.hh) return false;
+      const R = Q.rows(D, name, 1 / d.hh, ((d.ty || []).reduce((a, t) => a + t[0] * t[2], 0) || d.area) / d.hh); if (!R) return false; const X = Q.deals(name, R), L = ['Guard', 'Cleaning', 'ElevatorMntnc'].map(i => R.find(r => r.k === i)).filter(r => r.all > 0); if (!L.length) return false;
+      E.innerHTML = L.map(r => { const x = X && X.now[r.k]; return `<a class="nwL" href="${url('fee')}&to=${r.k}" data-c="관리비 항목 / ${Q.N[r.k][1]}"><span><b>${Q.N[r.k][0]} ${Q.N[r.k][1]} ${Q.won(r.v)}</b><small>${r.m ? `양주 가운데값 ${Q.won(r.m)}` : '한 집 한 달 평균'}${x && x.c[2] ? ` · ${esc(x.c[2])}` : ''}</small></span>${MORE}</a>`; }).join(''); return true;
     });
     /* 입주 전이거나 실제 자료가 아직 없는 아파트의 예상 관리비와 인구(2026-12-28 사용자). 셈은 지도의 near/block.html est 그대로, 실제 자료가 나오면 두 줄이 저절로 사라짐 */
     const est = N.est, EST = '<i class="esI">예상</i> ';
