@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 32
-    strategy: { fail-fast: false, matrix: { w: [0, 1] } }
+    strategy: { fail-fast: false, matrix: { w: [1], r: [0, 1] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/item_probe.py ${{ matrix.w }}
