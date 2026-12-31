@@ -174,6 +174,7 @@ def deals(T, D, name='', slug='', top=()):
         return ''
     # '1년 보통'(2026-12-28): 지도의 순위·시세 칸과 같은 보통 거래가(deal.json rank의 셋째 칸). 지도(rank/block.html LEAST)처럼 3건이 안 되면 안 적음
     U = {q[0]: q for q in ((D.get('rank') or {}).get(name) or [0, 0, []])[2] if q[3] >= 3}
+    Y = {size(q): q[2] for q in (D.get('yr') or {}).get(name) or [] if q[2]}   # 전세 1년 보통(2026-12-31, deal.json yr)
 
     def cell(r, w=0):
         if r is None:
@@ -186,7 +187,7 @@ def deals(T, D, name='', slug='', top=()):
         return f'<td><b>{v}</b>%s<small>{day(r[1 + w])}{f"<br>{r[4]}동 {r[2]}층" if not w and len(r) > 4 else ""}</small></td>' % (tag if tag is not None else '@@')
     rows = ''
     for t in T:
-        rows += f'<tr><th scope="row">{size(t)}</th>' + cell(t[2]).replace('@@', '<i>직거래</i>').replace('</td>', f'<small class="u">1년 보통 <b>{won(U[t[0]][2])}</b><br>{U[t[0]][3]}건</small></td>' if t[0] in U and t[2] else '</td>') + cell(t[3]).replace('@@', '<i>갱신</i>') + cell(t[4], 1) + '</tr>'
+        rows += f'<tr><th scope="row">{size(t)}</th>' + cell(t[2]).replace('@@', '<i>직거래</i>').replace('</td>', f'<small class="u">1년 보통 <b>{won(U[t[0]][2])}</b><br>{U[t[0]][3]}건</small></td>' if t[0] in U and t[2] else '</td>') + cell(t[3]).replace('@@', '<i>갱신</i>').replace('</td>', f'<small class="u">1년 보통 <b>{won(Y[size(t)][0])}</b><br>{Y[size(t)][1]}건</small></td>' if size(t) in Y and t[3] else '</td>') + cell(t[4], 1) + '</tr>'
     sold = any(t[2] is None or t[2] for t in T)
     tips = [('' if sold else '이 단지는 매매 신고가 없어요. 임대 아파트라면 사고팔 수 없고, 임대료도 주변 시세와 다를 수 있어요. '),
             ('<b>직거래</b>는 부동산을 거치지 않은 거래라 시세보다 쌀 수 있어요. ' if '직거래' in rows else ''), ('<b>갱신</b>은 살던 사람이 다시 맺은 계약이에요. ' if '갱신' in rows else '')]

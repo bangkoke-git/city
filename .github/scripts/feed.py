@@ -93,10 +93,16 @@ def same(k, f):   # 내용이 달라졌으면 한 줄(시간표처럼 셀 수 �
     return lambda a, b: [{'k': k}] if f(a) and f(b) and f(a) != f(b) else []
 
 
+def pubs(a, b):   # 여는 시간이나 요금표가 바뀐 공공시설
+    L = [n for n, q in b['p'].items() if n in a['p'] and [a['p'][n].get(k) for k in ('h', 'sun', 'se')] != [q.get(k) for k in ('h', 'sun', 'se')]]
+    return [{'k': 'pub', 'c': len(L), 'n': L}] if L and len(L) < 5 else []
+
+
 K = {
     'new.json': deal, 'fee.json': fee, 'progress.json': progress, 'permit.json': permit, 'jobs.json': jobs, 'view.json': view, 'score.json': score, 'rate.json': rate,
     'pop.json': month('pop'), 'now.json': month('now'), 'ride.json': month('ride'), 'bususe.json': month('bususe', lambda d: d['y']), 'schhist.json': month('sch', lambda d: d['now']['y']), 'kinder.json': month('kinder', lambda d: d['at']),
     'aca.json': names('aca', lambda d: [r[0] for r in d['a']]), 'clinic.json': names('clinic', lambda d: [r[0] for r in d['c']]), 'daycare.json': names('daycare', lambda d: [r[0] for r in d['c']]),
+    'pub.json': pubs,
     'good.json': names('good', lambda d: [r[0] for r in d['s']]), 'ev.json': names('ev', lambda d: [r[0] for r in d['s']]), 'parking.json': names('park', lambda d: [r[0] for r in d['s']]), 'hira.json': names('npay', lambda d: list(d.get('np', {}))),
     'rail.json': same('rail', lambda d: d['s']), 'drt.json': same('drt', lambda d: [d['t'], d['s']]), 'stfac.json': same('stfac', lambda d: d['s']), 'info.json': same('mid', lambda d: d.get('mid')),
 }

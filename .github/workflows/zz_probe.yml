@@ -1,13 +1,11 @@
 name: 시험
 on:
-  push: { branches: [claude/project-thread-agkaiy], paths: ['.github/workflows/zz_probe.yml', '.github/scripts/deal.py', '.github/scripts/offi.py'] }
+  push: { branches: [claude/project-thread-agkaiy], paths: ['.github/workflows/zz_probe.yml'] }
 jobs:
   a:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy: { matrix: { n: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/${{ matrix.n == 1 && 'deal' || 'offi' }}.py || echo "끝 $?"
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
-      - run: tar -cJf /tmp/o.tar.xz $(ls okjeong/deal.json okjeong/deal_all.json okjeong/offi.json okjeong/new.json 2>/dev/null) && echo '@@B' && base64 -w 4000 /tmp/o.tar.xz && echo '@@E'
+      - run: python3 .github/scripts/pub.py || echo "끝 $?"
+      - run: cat okjeong/pub.json || echo 없음

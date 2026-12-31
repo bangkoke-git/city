@@ -1,7 +1,7 @@
 name: 오피스텔 실거래가 받아 오기
 on:
   schedule:
-    - cron: '25 21 * * *'   # 한국 시간 날마다 06:25쯤. 못 받으면 앞 자료를 그대로
+    - cron: '37 19 * * *'   # 한국 시간 날마다 04:37쯤. 못 받으면 앞 자료를 그대로
   push:
     branches: [main]
     paths: ['.github/scripts/offi.py', '.github/workflows/offi.yml']
