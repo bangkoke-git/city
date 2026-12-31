@@ -5,9 +5,8 @@ jobs:
   t:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {k: [a, b]}}
+    strategy: {fail-fast: false, matrix: {k: [a, b], n: [1, 2, 3]}}
     env: {DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}'}
     steps:
       - uses: actions/checkout@v4
       - run: timeout 20m python3 .github/scripts/zz_probe.py ${{ matrix.k }}
-      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'probe-${{ matrix.k }}', path: /tmp/probe.json, retention-days: 1}}

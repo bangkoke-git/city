@@ -1,7 +1,14 @@
 import json, os, collections, urllib.parse, urllib.request, re, time, sys
 import kid
 S={}
-def dump(): json.dump(S,open('/tmp/probe.json','w'),ensure_ascii=False)
+import gzip,base64
+D0=set()
+def dump():
+    for k in list(S):
+        if k in D0: continue
+        D0.add(k); b=base64.b64encode(gzip.compress(json.dumps(S[k],ensure_ascii=False).encode())).decode()
+        for i in range(0,len(b),30000): print('@@',k,i//30000,b[i:i+30000],flush=True)
+
 def raw(u,**q):
     k=urllib.parse.unquote(os.environ['DATA_GO_KR_KEY']).strip()
     for n in range(5):
@@ -56,4 +63,10 @@ def dtl():
     for q in ex:
         for op in ('getDtlInfo2.8','getMedOftInfo2.8','getSpcSbjtSdrInfo2.8'):
             print(q['yadmNm'],op,raw(kid.HIRA+'MadmDtlInfoService2.8/'+op,ykiho=q['ykiho'],numOfRows=50,pageNo=1)[-900:].replace('\n','')[:900],flush=True)
+ok=0
+for u in ('https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong','https://apis.data.go.kr/B551182/hospInfoServicev2/getHospBasisList'):
+    try: urllib.request.urlopen(u,timeout=12); ok+=1
+    except urllib.error.HTTPError: ok+=1
+    except Exception as e: print('안 됨',type(e).__name__)
+if not ok: sys.exit('이 컴퓨터는 안 받아 줌')
 for f in {'a':(st,hosp,npay,dtl),'b':(permit,)}[sys.argv[1]]: part(f); dump()
