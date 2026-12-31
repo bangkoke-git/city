@@ -16,6 +16,10 @@
     rank의 넷째 칸 = 1이면 층이 낮은 단지(없으면 안 적음). 시세 그래프의 선(sims/deal/block.html)과 내게 맞는 아파트(sims/home/block.html)도 이 기준을 씀
   pre {이름표: [[전용면적㎡, [[만 원, 계약일, 층, 1이면 직거래, 1이면 입주권(없으면 안 적음)], …]], …]} 분양권 2년 치 모두(새것부터). 입주 전 단지는 거래가 없어도 빈 목록으로 적음('거래 없음'을 보여 주려고).
     다 지어진 뒤 보통 매매가 처음 신고되면 저절로 빠짐. names·rank에는 절대 섞지 않음(가격 순위는 이미 지어진 아파트끼리)
+  yr {이름표: [[전용, 공급, 전세, 월세, 다시 계약], …]} 최근 1년(계약일)의 전세·월세를 모두 본 값(2026-12-31 사용자 "어반센트럴 왜 최근 1년 거래가 1건뿐이라고 하는가". 그 전에는 화면이 names의 3건만 보고 셈). 화면에 같은 'N평형'으로 보이는 면적끼리 모음(보통 거래가와 같게)
+    전세 [가운데 값, 건수, 갱신까지 모두 센 건수, 1이면 갱신 계약뿐이라 그 값] (없으면 0) · 월세 [[보증금, 월세], …] 새 계약만, 없으면 갱신 · 다시 계약 [건수, 오른 돈의 가운데 값, 그 %, 갱신요구권을 쓴 건수, 그대로이거나 내린 건수] (전세를 전세로 다시 맺은 것만, LEAST건이 안 되면 0)
+  전세·월세 줄은 갱신이고 앞 계약이 신고됐으면 뒤에 [앞 보증금, 앞 월세, 1이면 갱신요구권 씀]이 더 붙음
+  오피스텔(2026-12-31 신청)은 지도에 단지로 있는 곳(어반888·진산블루시엘 등)만 여기에, 나머지 건물은 offi.py → offi.json
   dg·fl = 비싸게 거래된 동과 한 층의 값(dong.py)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 사고판 적이 없는 임대 단지만 모든 칸이 같은 줄을 하나로
 okjeong/new.json = 새로 신고된 거래와 신고가(2026-12-31 사용자) {at, d [[단지, 전용, 공급, 갈래 0 매매·1 전세·2 월세·3 분양권, 거래 줄(위와 같은 모양), 처음 본 날(YYYYMMDD), 신고가면 [그전 최고가, 그 계약일]], …] 최근 SHOW일 동안 새로 나타난 것, hi {단지: [[전용, 최고가, 계약일, 층, 그전 최고가, 그 계약일, 공급], …]} 1년 안에 나온 신고가}
@@ -61,7 +65,7 @@ def text(r, k):
 
 def keys(r):
     umd = text(r, 'umdNm')
-    return f"{umd} {text(r, 'jibun')}", umd + ' ' + re.sub(r'\s', '', text(r, 'aptNm') or text(r, 'mhouseNm'))
+    return f"{umd} {text(r, 'jibun')}", umd + ' ' + re.sub(r'\s', '', text(r, 'aptNm') or text(r, 'mhouseNm') or text(r, 'offiNm'))
 
 
 def short(t):
@@ -179,6 +183,25 @@ def ranking(rs, base, to, sup, hide):
     return [[None if hide else count[0], count[1]], [[round(b, 2), sup.get(b, 0), *top[b]] for b in base if b in top], usual, *([1] if flat else [])]
 
 
+def yearly(T):
+    """한 단지의 모든 거래(names와 같은 모양, 자르기 전) → yr 한 칸"""
+    G, mid = collections.defaultdict(list), lambda v: statistics.median(v)
+    for x in T:
+        b, big = x[0], x[1]
+        G[round((big if b < big < b * 1.9 else b * 1.31) / 3.3058)].append(x)   # ranking()·화면의 py(sup())와 같은 셈
+    out = []
+    for _, L in sorted(G.items()):
+        J, W = [r for x in L for r in x[3] if r[1] > ago(12)], [r for x in L for r in x[4] if r[2] > ago(12)]
+        if not J and not W:
+            continue
+        a, w = [r for r in J if not r[3]], [r for r in W if not r[4]]
+        up = [(r[0] - r[4], (r[0] - r[4]) / r[4] * 100, r[6]) for r in J if len(r) > 6 and r[4] > 0 and not r[5]]
+        most = max(L, key=lambda x: sum(r[1] > ago(12) for r in x[3]) + sum(r[2] > ago(12) for r in x[4]))
+        out.append([most[0], most[1], [round(mid([r[0] for r in a or J]) / 100) * 100, len(a or J), len(J), *([] if a else [1])] if J else 0,
+                    sorted({(r[0], r[1]) for r in w or W}), [len(up), round(mid([u[0] for u in up])), round(mid([u[1] for u in up]), 1), sum(u[2] for u in up), sum(u[0] <= 0 for u in up)] if len(up) >= LEAST else 0])
+    return out
+
+
 def presale():
     """입주 전 단지: {이름: 땅 번호들}. 이름은 plan_map.json(지도 이름표와 같음)"""
     with open(os.path.join(fee.HERE, 'plan_map.json'), encoding='utf-8') as f:
@@ -238,6 +261,8 @@ def rows(sale, rent, dongs=()):
             yield fee.num(r.get('excluUseAr')), 0, day(r), [int(fee.num(r.get('dealAmount'))), day(r), int(fee.num(r.get('floor'))), int(text(r, 'dealingGbn') == '직거래'), *([g] if (g := dong.label(r.get('aptDong'))) in dongs else [])]
     for r in rent:
         dep, mon, tail = int(fee.num(r.get('deposit'))), int(fee.num(r.get('monthlyRent'))), [day(r), int(fee.num(r.get('floor'))), int(text(r, 'contractType') == '갱신')]
+        if tail[2] and int(fee.num(r.get('preDeposit'))) + int(fee.num(r.get('preMonthlyRent'))) > 0:   # 앞 계약 값
+            tail += [int(fee.num(r.get('preDeposit'))), int(fee.num(r.get('preMonthlyRent'))), int(text(r, 'useRRRight') == '사용')]
         yield fee.num(r.get('excluUseAr')), 2 if mon else 1, day(r), [dep, mon, *tail] if mon else [dep, *tail]
 
 
@@ -348,6 +373,8 @@ def main():
             if '오류 코드 30' not in str(e) and '오류 코드 20' not in str(e):
                 raise
             print('연립·다세대 자료는 활용신청 전이라 건너뜀', s)
+    for s in ('RTMSDataSvcOffiTrade', 'RTMSDataSvcOffiRent'):   # 오피스텔: 지도에 단지로 있는 곳만 이어짐
+        jobs += [(s, ym) for ym in yms]
     blind = 'RTMSDataSvcRHTrade2' not in {s for s, _ in jobs}   # 연립·다세대 매매를 못 읽는 동안에는 '매매 없음'이라고 하면 안 됨
     low = set()
     by, seen = {'sale': collections.defaultdict(list), 'rent': collections.defaultdict(list)}, collections.Counter()
@@ -362,7 +389,7 @@ def main():
                     if 'RH' in s:
                         low.add(name)
                     by['rent' if s.endswith('Rent') else 'sale'][name].append(r)
-                elif text(r, 'umdNm') in AREA:
+                elif text(r, 'umdNm') in AREA and 'Offi' not in s:
                     seen[lot + ' | ' + nm] += 1
     for k, n in sorted(seen.items()):
         print('안 이은 거래', k, n)
@@ -370,7 +397,7 @@ def main():
         ty = {k: v.get('ty') or [] for k, v in json.load(open(fee.OUT, encoding='utf-8')).items()}
     except Exception:
         ty = {}
-    names, rank, full, deals, flat = {}, {}, {}, [], set()
+    names, rank, full, year, deals, flat = {}, {}, {}, {}, [], set()
     near = {k: {str(d[0]) for d in v} for k, v in read('okjeong/near.json').items()}   # 지도에 있는 동
     for name in want:
         both = [once(by['sale'][name]), by['rent'][name]]
@@ -385,13 +412,14 @@ def main():
         t = {b: [round(b, 2), sup.get(b, 0), [], [], []] for b in base}
         for a, kind, _, row in rs:
             box = t[to[a]][kind + 2]
-            if both[0] or row not in box:   # 두 번 적힌 똑같은 신고는 위의 once()가 이미 뺌. 같은 날 같은 층의 다른 집이 같은 값에 거래된 것은 따로 셈(순위의 건수와 같게, 2026-12-29 점검). 임대 단지는 그런 계약이 많아 화면에 적은 대로 한 줄로
+            if both[0] or row[:4 + (kind == 2)] not in [q[:4 + (kind == 2)] for q in box]:   # 두 번 적힌 똑같은 신고는 위의 once()가 이미 뺌. 같은 날 같은 층의 다른 집이 같은 값에 거래된 것은 따로 셈(순위의 건수와 같게, 2026-12-29 점검). 임대 단지는 그런 계약이 많아 화면에 적은 대로 한 줄로
                 box.append(row)
         hide = blind and name in low and not by['sale'][name]
         if hide:
             for x in t.values():
                 x[2] = None
         full[name] = [[x[0], *(y or [] for y in x[2:])] for x in t.values()]
+        year[name] = yearly([[*x[:2], *(y or [] for y in x[2:5])] for x in t.values()])
         names[name] = [[*x[:2], *(y and y[:KEEP] for y in x[2:]), [len(y or []) for y in x[2:]]] for x in t.values()]
         rank[name] = ranking(rs, base, to, sup, hide)
         if len(rank[name]) > 3:
@@ -413,11 +441,11 @@ def main():
     print('비싸게 거래된 동', len(high), '단지', json.dumps(high, ensure_ascii=False))
     print('한 층의 값', len(step), '단지')
     save_new(fresh(full, pre, cur_all, cur.get('pre', {}), {(n, t[0]): t[1] for n, T in names.items() for t in T}, today), today)
-    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step}, full])):
+    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'yr': year, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step}, full])):
         print('그대로')
         return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "yr": {lines(year)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}}}\n')
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')
