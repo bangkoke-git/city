@@ -1,16 +1,13 @@
 name: 시험
-on:
-  push:
-    branches: [claude/project-thread-jzaa8b]
-    paths: ['.github/scripts/zz_probe.py']
+on: {push: {branches: [claude/project-thread-jzaa8b], paths: [.github/scripts/zz_probe.py]}}
+permissions: {contents: read}
 jobs:
-  p:
+  t:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy: {fail-fast: false, matrix: {k: [a, b]}}
+    env: {DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}'}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/zz_probe.py
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: probe, path: /tmp/probe.json, retention-days: 1 }
+      - run: timeout 20m python3 .github/scripts/zz_probe.py ${{ matrix.k }}
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'probe-${{ matrix.k }}', path: /tmp/probe.json, retention-days: 1}}

@@ -1,6 +1,7 @@
 import json, os, collections, urllib.parse, urllib.request, re, time, sys
 import kid
 S={}
+def dump(): json.dump(S,open('/tmp/probe.json','w'),ensure_ascii=False)
 def raw(u,**q):
     k=urllib.parse.unquote(os.environ['DATA_GO_KR_KEY']).strip()
     for n in range(5):
@@ -19,17 +20,19 @@ def st():
     S['stores']=[[i.get(k) or '' for k in keep] for i in L]
     for k in keep: print(k,sum(bool(i.get(k)) for i in L))
 def permit():
-    for u in ('general_restaurants_v2','rest_cafes_v2','bakeries','beauty_salons_v2','laundries','optical_shops','animal_hospitals','fitness_centers','swimming_pools','public_baths'):
-        R=[]
+    grp=''
+    for u in ('animal_hospitals','fitness_centers','swimming_pools','public_baths','optical_shops','laundries','bakeries','rest_cafes_v2','beauty_salons_v2','general_restaurants_v2'):
+        R=[]; t0=time.time(); f={'cond[OPN_ATMY_GRP_CD::EQ]':grp} if grp else {'cond[ROAD_NM_ADDR::LIKE]':'경기도 양주시'}
         for p in range(1,120):
-            t=raw(f'https://apis.data.go.kr/1741000/{u}/info',pageNo=p,numOfRows=100,returnType='json',**{'cond[ROAD_NM_ADDR::LIKE]':'경기도 양주시'})
+            t1=time.time(); t=raw(f'https://apis.data.go.kr/1741000/{u}/info',pageNo=p,numOfRows=100,returnType='json',**f)
             try: b=json.loads(t)['response']['body']; I=b['items']['item'] if b.get('items') else []
-            except Exception as e: print(u,p,t[:300]); break
+            except Exception as e: print(u,p,t[:300],flush=True); break
             I=[I] if isinstance(I,dict) else I; R+=I
-            if p==1: print(u,b['totalCount'],sorted(I[0]) if I else '',flush=True)
+            if p==1: print(u,b['totalCount'],round(time.time()-t1,1),sorted(I[0]) if I and not grp else '',flush=True)
             if len(R)>=int(b['totalCount']) or not I: break
-        S[u]=[{k:v for k,v in r.items() if k in ('OPN_ATMY_GRP_CD','MNG_NO','ROAD_NM_ADDR','BPLC_NM','DTL_SALS_STTS_NM','SALS_STTS_NM','SALS_STTS_CD','LCPMT_YMD','CLSBIZ_YMD','CRD_INFO_X','CRD_INFO_Y','BZSTAT_SE_NM','SNTTN_BZSTAT_NM','LAST_MDFCN_PNT','ROBIZ_YMD')} for r in R]
-        print(u,len(R),collections.Counter(r.get('SALS_STTS_NM') for r in R),collections.Counter(r.get('OPN_ATMY_GRP_CD') for r in R).most_common(3),collections.Counter((r.get('LCPMT_YMD') or '')[:7] for r in R if (r.get('LCPMT_YMD') or '')[:4]=='2026'),flush=True)
+        if not grp and R: grp=collections.Counter(r.get('OPN_ATMY_GRP_CD') for r in R).most_common(1)[0][0]; print('grp',grp)
+        S[u]=[{k:v for k,v in r.items() if k in ('OPN_ATMY_GRP_CD','MNG_NO','ROAD_NM_ADDR','LOTNO_ADDR','BPLC_NM','DTL_SALS_STTS_NM','SALS_STTS_NM','SALS_STTS_CD','LCPMT_YMD','CLSBIZ_YMD','CRD_INFO_X','CRD_INFO_Y','BZSTAT_SE_NM','SNTTN_BZSTAT_NM','LAST_MDFCN_PNT','ROBIZ_YMD')} for r in R]; dump()
+        print(u,len(R),round(time.time()-t0),collections.Counter(r.get('SALS_STTS_NM') for r in R),collections.Counter((r.get('LCPMT_YMD') or '')[:7] for r in R if (r.get('LCPMT_YMD') or '')[:4]=='2026'),flush=True)
 def hosp():
     R=[]
     for p in range(1,6):
@@ -53,5 +56,4 @@ def dtl():
     for q in ex:
         for op in ('getDtlInfo2.8','getMedOftInfo2.8','getSpcSbjtSdrInfo2.8'):
             print(q['yadmNm'],op,raw(kid.HIRA+'MadmDtlInfoService2.8/'+op,ykiho=q['ykiho'],numOfRows=50,pageNo=1)[-900:].replace('\n','')[:900],flush=True)
-for f in (st,permit,hosp,npay,dtl): part(f)
-json.dump(S,open('/tmp/probe.json','w'),ensure_ascii=False)
+for f in {'a':(st,hosp,npay,dtl),'b':(permit,)}[sys.argv[1]]: part(f); dump()
