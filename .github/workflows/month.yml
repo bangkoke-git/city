@@ -9,7 +9,7 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { s: [jobs, bld, info] } }
+    strategy: { fail-fast: false, matrix: { s: [bld] } }
     steps:
       - uses: actions/checkout@v4
       - run: |

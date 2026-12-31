@@ -8,7 +8,7 @@
 import concurrent.futures as cf, json, os, re, sys
 
 import deal, dong, fee, info
-from steady import MISS, report
+from steady import MISS, PART, report
 
 OUT = 'okjeong/bld.json'
 CODE = {'옥정동': '11400'}
@@ -87,7 +87,7 @@ def main():
     if new != old:
         with open(OUT, 'w', encoding='utf-8') as f:
             f.write('{"at": "%s", "names": {\n' % fee.NOW.strftime('%Y%m%d') + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False, separators=(",", ":"))}' for k, v in new.items()) + '\n}}\n')
-    return 0
+    return PART if bad else 0   # 못 받은 단지가 있으면 새 컴퓨터에서 한 번 더(steady.py)
 
 
 if __name__ == '__main__':
