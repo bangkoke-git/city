@@ -5,8 +5,8 @@ jobs:
   t:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: {fail-fast: false, max-parallel: 5, matrix: {n: [0, 1, 2, 3, 4]}}
-    env: {DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', PART: '${{ matrix.n }}/5'}
+    strategy: {fail-fast: false, max-parallel: 3, matrix: {n: [0, 1, 2]}}
+    env: {DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', PART: '${{ matrix.n }}/3'}
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/zz_probe.py; rm -f okjeong/hira.json; timeout 40m python3 .github/scripts/hira.py --all

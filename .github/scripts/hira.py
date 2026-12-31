@@ -10,7 +10,7 @@ NP = HIRA + 'nonPaymentDamtInfoService/getNonPaymentItemHospDtlList'
 days = lambda d: (kid.datetime.date.fromisoformat(f'{TODAY[:4]}-{TODAY[4:6]}-{TODAY[6:]}') - kid.datetime.date.fromisoformat(f'{d[:4]}-{d[4:6]}-{d[6:]}')).days if d else 999
 flat = lambda t: re.sub(r'\s+', '', t or '')
 
-PART = [int(v) for v in os.environ.get('PART', '0/1').split('/')]   # 처음 한꺼번에 받을 때 여러 컴퓨터가 나눠 받음
+PART = [int(v) for v in os.environ.get('PART', '0/1').split('/')]   # 처음 한꺼번에 받을 때 여러 컴퓨터가 나눠 받음(한꺼번에 셋까지만)
 
 
 def ask1(op, **q):   # 절반 넘게 끊는 서버라 오래 기다리지 않고 짧게 여러 번(2026-12-31에 잼: kid.py의 hget 방식으로는 40분에 다 못 받음)
