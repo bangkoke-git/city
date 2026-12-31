@@ -1,0 +1,36 @@
+name: 착한가격 가게 받아 오기
+on:
+  schedule:
+    - cron: '30 19 * * 1,4'   # 한국 시간 화·금 04:30. 정부 목록은 석 달에 한 번 바뀜(다음 2027년 1월 말). 못 받으면 앞 자료를 그대로
+  push:
+    branches: [main, claude/project-thread-5bzxxv]
+    paths: ['.github/scripts/good.py', '.github/workflows/good.yml']
+  workflow_dispatch:
+    inputs:
+      try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
+permissions:
+  contents: write
+  actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
+concurrency: { group: good, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - id: run   # 21일 내내 못 받거나 스크립트가 고장 나면 알림(steady.py)
+        run: python3 .github/scripts/steady.py good 21 20 python3 .github/scripts/good.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRY: ${{ inputs.try }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 처음 보는 주소의 자리를 찾을 때만(소상공인 상가 자료)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: bash .github/scripts/save.sh '착한가격 가게 자동 갱신' okjeong/good.json .github/miss
+      - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
+        if: steps.run.outputs.alert
+        env:
+          ALERT: ${{ steps.run.outputs.alert }}
+        run: |
+          echo "::error::$ALERT"
+          exit 1
