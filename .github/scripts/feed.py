@@ -36,7 +36,7 @@ def month(k, f=lambda d: d['ym'], more=lambda a, b: {}):   # 달(해)이 새것�
 
 
 def deal(a, b):
-    was = {json.dumps(x[:5]) for x in a['d']}; N = [x for x in b['d'] if json.dumps(x[:5]) not in was]; R = []
+    one = lambda x: json.dumps([*x[:4], x[4][:4 + (x[3] == 2)]]); was = {one(x) for x in a['d']}; N = [x for x in b['d'] if one(x) not in was]; R = []
     if N and len(N) < 400:
         c = {}
         for x in N: c[x[0]] = c.get(x[0], 0) + 1

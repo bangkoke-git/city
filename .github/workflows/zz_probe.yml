@@ -1,12 +1,14 @@
 name: 시험
 on:
-  push: { branches: [claude/project-thread-agkaiy], paths: ['.github/scripts/zz_probe.py'] }
+  push: { branches: [claude/project-thread-agkaiy], paths: ['.github/workflows/zz_probe.yml', '.github/scripts/deal.py', '.github/scripts/offi.py'] }
 jobs:
   a:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy: { matrix: { n: [1, 2, 3] } }
+    timeout-minutes: 15
+    strategy: { matrix: { n: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/zz_probe.py || echo 끝
+      - run: python3 .github/scripts/${{ matrix.n == 1 && 'deal' || 'offi' }}.py || echo "끝 $?"
         env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'out${{ matrix.n }}', path: "okjeong/deal*.json\nokjeong/offi.json\nokjeong/new.json\n", retention-days: 2 }
