@@ -75,6 +75,9 @@ def kapt(code):
         v['ev'] = ev
     if num(d.get('kaptdCccnt')) >= 10:   # 1대로 적힌 단지는 잘못 적은 것
         v['cc'] = int(num(d['kaptdCccnt']))
+    care = [int(num(d.get(k))) for k in ('kaptMgrCnt', 'kaptdScnt', 'kaptdClcnt')]   # 관리·경비·청소하는 사람(2026-12-31 사용자). 아래보다 많거나 적은 단지는 잘못 적은 것이라 안 씀
+    if care[0] and all(x <= max(6, n / 25) for x in care) and sum(care) >= n / 250:
+        v['care'] = care
     dong, el, rider = num(b.get('kaptDongCnt')), int(num(d.get('kaptdEcnt'))), int(num(b.get('kaptdEcntp')))
     if rider >= dong and el >= 1.3 * rider:   # 같은 승강기를 승객용·비상용으로 두 번 센 단지
         el = rider
