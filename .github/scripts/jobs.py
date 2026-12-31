@@ -63,7 +63,7 @@ def trade(t, job):
 
 def sites(Y):
     here = lambda f: json.load(open(os.path.join(fee.HERE, f), encoding='utf-8'))
-    M = {k: v for k, v in here('job_map.json').items() if k != '_'}
+    M = {k: v for k, v in here('job_map.json').items() if k[0] != '_'}
     for k, p in here('plan_map.json').items():
         m = re.match(r'양주(옥정|회천)\((\d+)블록\)', p.get('lh') or '') if k != '_' else None
         if m and k not in M:
@@ -85,14 +85,17 @@ def sites(Y):
 
 
 def places():
-    """지도에 자리가 있는 곳: [이름, 갈래, 길 이름, x, z]. 갈래 '' = 상가 자료(인원 창은 없고 자리만)"""
-    L = []
+    """지도에 자리가 있는 곳: [국민연금에서 찾을 이름, 지도 이름, 길 이름, x, z]. 지도 이름 '' = 상가 자료(인원 창은 없고 자리만), x = 0 자리 모름"""
+    with open(os.path.join(fee.HERE, 'job_map.json'), encoding='utf-8') as f:
+        L = [[n, k, '', x, z] for k, (n, x, z) in json.load(f)['_place'].items()]
     for r in deal.read('okjeong/daycare.json').get('c', []):
-        L.append([r[0], '어린이집', street(r[3]), r[6], r[7]])
+        L.append([r[0], r[0], street(r[3]), r[6], r[7]])
     for r in deal.read('okjeong/clinic.json').get('c', []):
-        L.append([r[0], '병원', street(r[6]), r[3], r[4]])
+        L.append([r[0], r[0], street(r[6]), r[3], r[4]])
+    for n in deal.read('okjeong/hosp.json').get('h', {}):
+        L.append([n, n, '', 0, 0])
     for k, v in deal.read('okjeong/shop.json').get('q', {}).items():
-        L += [[r[0], k, '', r[1], r[2]] for r in v]
+        L += [[r[0], r[0], '', r[1], r[2]] for r in v]
     try:
         kid.stores()
     except kid.No as e:
@@ -134,8 +137,11 @@ def main():
         L = [p for p in mp.get(norm(r['n']), []) if not (p[2] and street(r['road']) and p[2] != street(r['road']))]
         if not L or len(by[norm(r['n'])]) > 1:
             return None
-        far = max(abs(a[3] - L[0][3]) + abs(a[4] - L[0][4]) for a in L)
-        return next((p for p in L if p[1]), L[0]) if far < 150 else None
+        A = [a for a in L if a[3]]
+        if any(abs(a[3] - A[0][3]) + abs(a[4] - A[0][4]) > 150 for a in A):
+            return None
+        q = next((p for p in L if p[1]), L[0])
+        return [*q[:3], *(A[0][3:] if A else (0, 0))]
     st, new, near = {}, [], {}
     y, m = map(int, Y[0]['ym'].split('-')) if '-' in Y[0]['ym'] else (int(Y[0]['ym'][:4]), int(Y[0]['ym'][4:6]))
     q = y * 12 + m - RECENT
@@ -144,9 +150,9 @@ def main():
         p = spot(r)
         near[id(r)] = p
         if p and p[1] and r['p']:
-            st[p[0]] = r['p']
-        if p and r['day'][:7] >= since and p[1] != '어린이집':   # 어린이집은 문을 연 지 오래된 곳이 섞여서 뺌
-            k = next((k for k, t in KINDS if re.search(t, r['job'])), {'병원': '병원'}.get(p[1], ''))
+            st[p[1]] = r['p']
+        if p and r['day'][:7] >= since and p[3] and '어린이집' not in r['n']:   # 어린이집은 문을 연 지 오래된 곳이 섞여서 뺌
+            k = next((k for k, t in KINDS if re.search(t, r['job'])), '')
             if k:
                 new.append([re.sub(r'\s*[(（]주[)）]\s*|주식회사\s*', '', r['n']), k, p[3], p[4], r['day'][:7], r['p']])
     D = {}
@@ -156,7 +162,7 @@ def main():
     dong = {}
     for d, L in D.items():
         top = [r for r in sorted(L, key=lambda r: -r['p']) if not re.search('일용|상용|학교|유치원|부대', r['n'])][:8]
-        dong[d] = {'n': sum(r['p'] for r in L), 'c': len(L), 'w': sum(r['w'] for r in L), 'top': [[re.sub(r'\s*[(（]주[)）]\s*|주식회사\s*|\(직장\)', '', r['n']), r['p'], *(near[id(r)][3:] if near[id(r)] else [])] for r in top]}
+        dong[d] = {'n': sum(r['p'] for r in L), 'c': len(L), 'w': sum(r['w'] for r in L), 'top': [[re.sub(r'\s*[(（]주[)）]\s*|주식회사\s*|\(직장\)', '', r['n']), r['p'], *(near[id(r)][3:] if near[id(r)] and near[id(r)][3] else [])] for r in top]}
     lots, _ = deal.lots()
     apt = {n: next((k.split(' ')[0] for k in ks if k.split(' ')[0] in dong), '') for n, ks in lots.items()}
     at = info.spots()
