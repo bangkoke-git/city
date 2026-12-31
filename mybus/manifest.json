@@ -1,6 +1,6 @@
 {
-  "name": "내 버스",
-  "short_name": "내 버스",
+  "name": "버스·지하철",
+  "short_name": "버스·지하철",
   "id": "/city/mybus/",
   "start_url": "/city/mybus/",
   "scope": "/city/mybus/",

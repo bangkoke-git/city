@@ -47,7 +47,7 @@ def money(y):   # 비급여: 같은 항목이 여러 줄이면 가장 낮은 값
     for i in R:
         v = int(float(i.get('curAmt') or 0)); t = [re.sub(r'\s+', ' ', q).strip() for q in (i.get('npayKorNm') or '').split('/')]
         if v > 0 and t[0]:
-            G.setdefault((t[0], ' '.join(t[1:]) or t[0]), []).append(v)
+            G.setdefault((t[0], re.sub(r'\s+-\s*', ' · ', ' '.join(t[1:])) or t[0]), []).append(v)
     return [[a, b, min(v), max(v)] for (a, b), v in G.items()]
 
 
