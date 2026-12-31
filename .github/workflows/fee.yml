@@ -2,23 +2,57 @@ name: 관리비 받아 오기
 on: { workflow_dispatch: }
 permissions: { contents: read }
 jobs:
-  fee:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - continue-on-error: true
-        run: |
-          timeout 1000 python3 .github/scripts/fee.py; echo "END $?"
-          git diff --stat
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
-  cont:
+  a:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs: { ok: '${{ steps.r.outputs.ok }}' }
     steps:
       - uses: actions/checkout@v4
-      - continue-on-error: true
+      - id: r
+        continue-on-error: true
         run: |
-          python3 .github/scripts/cont.py; echo "END $?"
+          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
+          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
+  b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: a
+    if: needs.a.outputs.ok != '1' && needs.a.result == 'success'
+    outputs: { ok: '${{ steps.r.outputs.ok }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
+          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: b
+    if: needs.b.outputs.ok != '1' && needs.b.result == 'success'
+    outputs: { ok: '${{ steps.r.outputs.ok }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
+          echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: c
+    if: needs.c.outputs.ok != '1' && needs.c.result == 'success'
+    outputs: { ok: '${{ steps.r.outputs.ok }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/cont.py && echo ok=1 >> "$GITHUB_OUTPUT" || true
           echo "B64 $(gzip -9c okjeong/cont.json | base64 -w0)"
         env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', CONT_MIN: '45' }
