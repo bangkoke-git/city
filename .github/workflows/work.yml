@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: run   # 14일 내내 못 받거나 스크립트가 고장 나면 알림(steady.py)
-        run: python3 .github/scripts/steady.py work 14 40 python3 .github/scripts/work.py
+        run: python3 .github/scripts/steady.py life 30 20 python3 .github/scripts/life.py
         env:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
