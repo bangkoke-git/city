@@ -8,9 +8,9 @@ save.sh가 저장하기 바로 전에 부름. 지금 저장하려는 자료(git�
 - 여기서 틀려도 자료 저장은 멈추지 않음(save.sh의 || true)
 시험: feed.py --seed <일수> = 지난 기록(git log)을 처음부터 훑어 다시 만듦
 """
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
-OUT, DAYS, TOP = 'okjeong/feed.txt', 30, 25
+OUT, DAYS, TOP = 'okjeong/feed.txt', 30, 60   # TOP = 한 소식에 적는 이름 수. 지도가 누르면 목록으로 보여 주므로 넉넉히(2027-01-01)
 MANY = lambda new, old: len(new) > max(15, len(old) // 10)
 
 
@@ -81,7 +81,7 @@ def score(a, b):   # 거주 점수가 오른 단지(지금 점수만)
         for r in S:
             if r[1] == 0 and (n, json.dumps(r)) not in o: L[n] = L.get(n, 0) + r[2]
     L = sorted([(n, round(v, 1)) for n, v in L.items() if v > 0], key=lambda e: -e[1])
-    return [{'k': 'score', 'c': len(L), 'n': [n for n, _ in L][:TOP], 'v': [list(q) for q in L[:5]]}] if L else []
+    return [{'k': 'score', 'c': len(L), 'n': [n for n, _ in L][:TOP], 'v': [list(q) for q in L[:TOP]]}] if L else []
 
 
 def rate(a, b):
@@ -98,7 +98,22 @@ def pubs(a, b):   # 여는 시간이나 요금표가 바뀐 공공시설
     return [{'k': 'pub', 'c': len(L), 'n': L}] if L and len(L) < 5 else []
 
 
+def work(a, b):   # 새로 올라온 나라 공사, 새로 허가받았거나 공사를 시작한 건물
+    R = []; L = added([q[0] for q in a['w']], [q[0] for q in b['w']])
+    if L: R.append({'k': 'work', 'c': len(L), 'n': L[:TOP]})
+    nm = lambda q: q[0] or re.sub(r' 외 \d+필지$', '', q[8]) + ' 새 ' + re.sub(r'\(.*$', '', q[1]); o = {(q[8], q[6]) for q in a['b']}   # 이름은 지도의 wk/block.html make()와 같게
+    B = [q for q in b['b'] if (q[8], q[6]) not in o]
+    if B and o and not MANY(B, o): R.append({'k': 'bld', 'c': len(B), 'n': [nm(q) for q in B][:TOP], 'v': [[nm(q), q[6]] for q in B[:TOP]]})
+    return R
+
+
+def food(a, b):   # 새로 지정된 식품안심업소, 새 회수 제품
+    R = names('safe', lambda d: [q[0] for q in d['ok']])(a, b); o = {q[7] for q in a['rc']}; L = [q for q in b['rc'] if q[7] not in o]
+    return R + ([{'k': 'recall', 'c': len(L), 'n': [q[0] for q in L][:5]}] if L and o and len(L) < 30 else [])
+
+
 K = {
+    'work.json': work, 'food.json': food,
     'new.json': deal, 'fee.json': fee, 'progress.json': progress, 'permit.json': permit, 'jobs.json': jobs, 'view.json': view, 'score.json': score, 'rate.json': rate,
     'pop.json': month('pop'), 'now.json': month('now'), 'ride.json': month('ride'), 'bususe.json': month('bususe', lambda d: d['y']), 'schhist.json': month('sch', lambda d: d['now']['y']), 'kinder.json': month('kinder', lambda d: d['at']),
     'aca.json': names('aca', lambda d: [r[0] for r in d['a']]), 'clinic.json': names('clinic', lambda d: [r[0] for r in d['c']]), 'daycare.json': names('daycare', lambda d: [r[0] for r in d['c']]),
