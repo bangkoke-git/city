@@ -86,8 +86,9 @@ def toilet(P):
         ad = s(r, 'LCTN_ROAD_NM_ADDR') or s(r, 'LCTN_LOTNO_ADDR'); n = s(r, 'RSTRM_NM'); q = spot(n) or at(r) or P(n, ad)
         if not q or '119안전' in n: continue
         kind, hr = s(r, 'OPN_HR'), s(r, 'OPN_HR_DTL'); t = '' if kind in ('상시', '연중무휴') and not hr or re.search(r'24시간|^00:00 ?[~-] ?24:00$', hr) else '?' if odd(hr) else hr or kind or '?'
-        n = re.sub(r'\s*(공중|개방|장애인 ?전용 ?)?화장실\)?$', '', n).strip() or n
-        out.append([n, *q, addr(ad), t, int(s(r, 'SE_NM') == '공중화장실'), int(any(num(s(r, k)) for k in ('MALE_FRDBL_TOILT_CNT', 'FEMALE_FRDBL_TOILT_CNT'))), int(any(num(s(r, k)) for k in ('MALE_CHLD_TOILT_CNT', 'FEMALE_CHLD_TOILT_CNT', 'MALE_CHLD_URNL_CNT'))), s(r, 'DIAP_EXCHCON_PLC').replace('화장실', '').replace('+', '·') if yes(r, 'DIAP_EXCHCON_EN') else '', s(r, 'TELNO')])
+        n = re.sub(r'\s*(공중|개방|장애인 ?전용 ?)?화장실(\)?)$', r'\2', n).strip() or n; n = re.sub(r'(?<=동)(행정복지센터)', r' \1', n)
+        if n.startswith('회천1동 행정'): ad = '덕정길 67 (덕정동)'   # 자료에는 옮기기 전 주소
+        out.append([n, *q, re.sub(r',[^()]*', '', addr(ad)), t, int(s(r, 'SE_NM') == '공중화장실'), int(any(num(s(r, k)) for k in ('MALE_FRDBL_TOILT_CNT', 'FEMALE_FRDBL_TOILT_CNT'))), int(any(num(s(r, k)) for k in ('MALE_CHLD_TOILT_CNT', 'FEMALE_CHLD_TOILT_CNT', 'MALE_CHLD_URNL_CNT'))), s(r, 'DIAP_EXCHCON_PLC').replace('화장실', '').replace('+', '·') if yes(r, 'DIAP_EXCHCON_EN') else '', s(r, 'TELNO')])
     return merge(out)
 
 
@@ -101,7 +102,7 @@ def kiosk(P):
 
 
 def wifi(P):
-    return [[re.sub(r'\s*\([\d-]+\)$', '', s(r, 'INSTL_PLC_NM')), *q, s(r, 'INSTL_FCLT_SE_NM'), s(r, 'INSTL_PLC_DTL') if not re.search(r'\d', s(r, 'INSTL_PLC_DTL')) else ''] for r in moi('free_wifi_info/info') if (q := at(r))]
+    return [[re.sub(r'\s*\([\d-]+\)$', '', s(r, 'INSTL_PLC_NM')), *q, '' if '서민' in s(r, 'INSTL_FCLT_SE_NM') else s(r, 'INSTL_FCLT_SE_NM'), s(r, 'INSTL_PLC_DTL') if not re.search(r'\d', s(r, 'INSTL_PLC_DTL')) else ''] for r in moi('free_wifi_info/info') if (q := at(r))]
 
 
 def bike(P):
