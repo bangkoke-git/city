@@ -62,8 +62,18 @@ if W == 'ap':
         r = pages(U, sigunguCd='41630', bjdongCd=c, _type='json', startDate='20240101', endDate=f(T)); R += [] if r and r[0] == '!' else r
     out('ap', R)
 if W == 'fs':
-    for s in ('I0490', 'C004', 'I2630', 'I0470'):
-        print(s, get(f'http://openapi.foodsafetykorea.go.kr/api/sample/{s}/json/1/5', tries=2)[:3500])
-    print(s, get('http://openapi.foodsafetykorea.go.kr/api/sample/C004/json/1/5/ADDR=' + urllib.parse.quote('양주시'), tries=2)[:2500])
-    print('gg', get('https://openapi.gg.go.kr/Resrestrtgradefaclt?Type=json&pIndex=1&pSize=5&SIGUN_NM=' + urllib.parse.quote('양주시'), tries=2)[:2000])
-    print('gg2', get('https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=OH5KE3OU2PUXZS5R7AVY29593228&infSeq=1', tries=2)[:300])
+    FK = os.environ.get('FOODSAFETY_KEY', '').strip(); print('키 길이', len(FK)); YJ = urllib.parse.quote('양주시')
+    def fq(s, a, b, more=''):
+        r = get(f'http://openapi.foodsafetykorea.go.kr/api/{FK}/{s}/json/{a}/{b}' + more, tries=3).replace(FK or '~', '*')
+        try: j = json.loads(r)[s]; return int(j.get('total_count') or 0), j.get('row') or [], j.get('RESULT')
+        except Exception: return None, [], r[:300]
+    O = {}
+    for s, mores in (('I0490', ['']), ('C004', ['/ADDR=' + YJ]), ('I2630', ['/ADDR=' + YJ, '/DSPS_INSTTCD_NM=' + YJ]), ('I0470', ['/ADDR=' + YJ, '/DSPS_INSTTCD_NM=' + YJ])):
+        for m in mores:
+            n, L, r = fq(s, 1, 1000, m); a = 1001
+            while n and len(L) < n and a < 12000:
+                _, K2, r2 = fq(s, a, a + 999, m); a += 1000
+                if not K2: print('멈춤', s, a, r2); break
+                L += K2
+            print(s, urllib.parse.unquote(m), n, len(L), r, '양주', sum('경기도 양주시' in x.get('ADDR', '') for x in L)); O[s + m[:6]] = [{k: v for k, v in x.items() if k not in ('TELNO', 'PRSDNT_NM', 'WRKR_REG_NO', 'IMG_FILE_PATH') and v} for x in L if s == 'I0490' or '경기도 양주시' in x.get('ADDR', '')]
+    out('fs', O)

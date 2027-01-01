@@ -5,8 +5,8 @@ jobs:
   p:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { w: [op] } }
+    strategy: { fail-fast: false, matrix: { w: [fs] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/probe/p.py ${{ matrix.w }} || echo 고장
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', FOODSAFETY_KEY: '${{ secrets.FOODSAFETY_KEY }}' }
