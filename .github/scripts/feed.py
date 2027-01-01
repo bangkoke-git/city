@@ -140,7 +140,8 @@ def write(R, now, had=()):
     for x in sorted([*R, *had], key=lambda x: -x['t']):
         s = json.dumps(x, ensure_ascii=False, separators=(',', ':'))
         if now - x['t'] < DAYS * 86400 and s not in L: L.append(s)
-    open(OUT, 'w', encoding='utf-8').write('\n'.join(L) + '\n' if L else '')
+    T = '\n'.join(L) + '\n' if L else ''; open(OUT, 'w', encoding='utf-8').write(T)
+    open(OUT[:-3] + 'js', 'w', encoding='utf-8').write('window.__fdT=' + json.dumps(T, ensure_ascii=False).replace('</', '<\\/') + '\n')   # 같은 글을 코드로: 지도가 '오늘의 양주'를 파란 화면보다 먼저 띄울 때 씀(지도 본체보다 먼저 읽혀야 해서, 2027-01-01)
     return L
 
 
@@ -164,5 +165,5 @@ if __name__ == '__main__':
     else:
         R = look('HEAD', '', git('diff', '--cached', '--name-only').split(), int(time.time()))
         if R:
-            write(R, time.time(), have()); subprocess.run(['git', 'add', OUT], check=True)
+            write(R, time.time(), have()); subprocess.run(['git', 'add', OUT, OUT[:-3] + 'js'], check=True)
             for x in R: print('새 소식:', json.dumps(x, ensure_ascii=False)[:300])

@@ -11,7 +11,7 @@ on:
 permissions:
   contents: write
   actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
-concurrency: { group: work-try, cancel-in-progress: false }
+concurrency: { group: work, cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: run   # 14일 내내 못 받거나 스크립트가 고장 나면 알림(steady.py)
-        run: python3 .github/scripts/steady.py life 30 20 python3 .github/scripts/life.py
+        run: python3 .github/scripts/steady.py work 14 40 python3 .github/scripts/work.py
         env:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
