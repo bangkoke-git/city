@@ -1,12 +1,14 @@
 name: 시험
-on: { push: { branches: ['claude/project-thread-y8hgf8'], paths: ['.github/probe/**', '.github/workflows/probe.yml'] } }
+on: { push: { branches: ['claude/project-thread-y8hgf8'], paths: ['.github/probe/**', '.github/workflows/probe.yml', '.github/scripts/work.py', '.github/scripts/food.py'] } }
 permissions: { contents: read }
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { w: [fs] } }
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { w: [work, food] } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/probe/p.py ${{ matrix.w }} || echo 고장
-        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', FOODSAFETY_KEY: '${{ secrets.FOODSAFETY_KEY }}' }
+      - run: |
+          python3 .github/scripts/${{ matrix.w }}.py || echo "끝 번호 $?"
+          echo "STATE@$(gzip -9c .github/scripts/work_state.json | base64 -w0)"
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}', FOODSAFETY_KEY: '${{ secrets.FOODSAFETY_KEY }}', WORK_DAYS: '740' }
