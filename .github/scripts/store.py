@@ -98,6 +98,8 @@ def full(n, b):   # '투썸플레이스양주' + '옥정점' → '투썸플레�
 
 NEWK = lambda n, t: '편의점' if re.search(r'GS\)?25|지에스25|씨유|\bCU\b|세븐일레븐|이마트24', n) else 'PC방' if re.search(r'PC|피씨|피시방', n) else t
 
+MOVE = {('365시티약국', '화합로 1361'): '화합로 1363'}   # 등록 주소는 옆집인데 실제로는 이 건물에 있는 가게(2027-01-01 사용자 사진: 아트시티 1층)
+
 
 def main():
     code = 0; S = json.load(open(STATE, encoding='utf-8')) if os.path.exists(STATE) else {}; bld = json.load(open(kid.BLD)); A = kid.stores()
@@ -139,6 +141,7 @@ def main():
             return w, SP[w][0]
         b = HB[w][2] if w in HB else near(bld, x, z, 20); return (tuple(b[:2]), b) if b else (w, [x, z, 9, 9, 0, 9, 0, .7])
     def put(w, x, z, f, n, k, y, name=''):
+        w = MOVE.get((n.split(' ')[0], w), w)
         if not inside(x, z):
             return
         key, b = spot(w, x, z); g = G.setdefault(key, {'b': b, 'n': collections.Counter(), 'w': collections.Counter(), 'L': []}); g['w'][w] += 1
