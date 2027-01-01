@@ -59,7 +59,7 @@ addr = lambda t: re.sub(r'\[.*?\]|^경기도\s*양주시\s*', '', t).strip()
 AT = [(r'옥정1동\s?행정', -238, -1406), (r'양주1동\s?행정', -4404, 5307), (r'양주2동\s?행정', -1138, 3060), (r'회천1동\s?행정', -2344, -2184), (r'회천2동\s?행정|^덕계도서관', -4081, 273), (r'회천3동\s?행정', -2107, -1493),
       (r'옥정호수\s?스포츠', 149, 146), (r'옥정호수도서관', 167, 203), (r'^옥정지구대', 116, -305), (r'옥정중앙공원 김삿갓', 455, 190), (r'옥정중앙공원', 262, 60), (r'옥정체육공원', -1887, -330), (r'생태숲공원', -1060, -640), (r'능호이인상', -34, -545), (r'^선돌공원', -960, 392), (r'^독바위공원', -1511, -66),
       (r'제7수변공원', -3468, 819), (r'^고암근린공원', -1364, -1070), (r'^봉우근린공원', -2262, -1330), (r'범양제1공원', -3795, 349), (r'^금광어린이', -3852, 664), (r'덕정제3어린이', -2045, -2024), (r'^덕계근린공원', -4109, 341), (r'^양주우체국', -906, 765), (r'^양주청소년문화의집', -785, 3658), (r'^고읍도서관', -801, 3631),
-      (r'^나리공원 파크골프', -1140, 4370), (r'나리근린공원', -1285, 4325), (r'고읍 제2어린이공원', -1285, 2632), (r'양주희망도서관|^희망도서관', 1211, 3198), (r'^양주국민체육센터', -865, 3989), (r'^양주시청|^양주시의회$', -4222, 4338), (r'^덕계역', -3219, 625), (r'^덕정역', -2743, -2131), (r'^양주역', -4330, 5539), (r'^이마트 양주점', -3432, -1972)]
+      (r'^나리공원 파크골프', -1140, 4370), (r'나리근린공원', -1285, 4325), (r'고읍 제2어린이공원', -1285, 2632), (r'양주희망도서관|^희망도서관', 1211, 3198), (r'^양주국민체육센터', -865, 3989), (r'^양주시청(?!소년)|^양주시의회$', -4222, 4338), (r'^덕계역', -3219, 625), (r'^덕정역', -2743, -2131), (r'^양주역', -4330, 5539), (r'^이마트 양주점', -3432, -1972)]
 spot = lambda n: next(([x, z] for e, x, z in AT if re.search(e, n)), None)
 
 
@@ -86,8 +86,9 @@ def toilet(P):
         ad = s(r, 'LCTN_ROAD_NM_ADDR') or s(r, 'LCTN_LOTNO_ADDR'); n = s(r, 'RSTRM_NM'); q = spot(n) or at(r) or P(n, ad)
         if not q or '119안전' in n: continue
         kind, hr = s(r, 'OPN_HR'), s(r, 'OPN_HR_DTL'); t = '' if kind in ('상시', '연중무휴') and not hr or re.search(r'24시간|^00:00 ?[~-] ?24:00$', hr) else '?' if odd(hr) else hr or kind or '?'
-        n = re.sub(r'\s*(공중|개방|장애인 ?전용 ?)?화장실\)?$', '', n).strip() or n
-        out.append([n, *q, addr(ad), t, int(s(r, 'SE_NM') == '공중화장실'), int(any(num(s(r, k)) for k in ('MALE_FRDBL_TOILT_CNT', 'FEMALE_FRDBL_TOILT_CNT'))), int(any(num(s(r, k)) for k in ('MALE_CHLD_TOILT_CNT', 'FEMALE_CHLD_TOILT_CNT', 'MALE_CHLD_URNL_CNT'))), s(r, 'DIAP_EXCHCON_PLC').replace('화장실', '').replace('+', '·') if yes(r, 'DIAP_EXCHCON_EN') else '', s(r, 'TELNO')])
+        n = re.sub(r'\s*(공중|개방|장애인 ?전용 ?)?화장실(\)?)$', r'\2', n).strip() or n; n = re.sub(r'(?<=동)(행정복지센터)', r' \1', n)
+        if n.startswith('회천1동 행정'): ad = '덕정길 67 (덕정동)'   # 자료에는 옮기기 전 주소
+        out.append([n, *q, re.sub(r',[^()]*', '', addr(ad)), t, int(s(r, 'SE_NM') == '공중화장실'), int(any(num(s(r, k)) for k in ('MALE_FRDBL_TOILT_CNT', 'FEMALE_FRDBL_TOILT_CNT'))), int(any(num(s(r, k)) for k in ('MALE_CHLD_TOILT_CNT', 'FEMALE_CHLD_TOILT_CNT', 'MALE_CHLD_URNL_CNT'))), s(r, 'DIAP_EXCHCON_PLC').replace('화장실', '').replace('+', '·') if yes(r, 'DIAP_EXCHCON_EN') else '', s(r, 'TELNO')])
     return merge(out)
 
 
@@ -101,7 +102,7 @@ def kiosk(P):
 
 
 def wifi(P):
-    return [[re.sub(r'\s*\([\d-]+\)$', '', s(r, 'INSTL_PLC_NM')), *q, s(r, 'INSTL_FCLT_SE_NM'), s(r, 'INSTL_PLC_DTL') if not re.search(r'\d', s(r, 'INSTL_PLC_DTL')) else ''] for r in moi('free_wifi_info/info') if (q := at(r))]
+    return [[re.sub(r'\s*\([\d-]+\)$', '', s(r, 'INSTL_PLC_NM')), *q, '' if '서민' in s(r, 'INSTL_FCLT_SE_NM') else s(r, 'INSTL_FCLT_SE_NM'), s(r, 'INSTL_PLC_DTL') if not re.search(r'\d', s(r, 'INSTL_PLC_DTL')) else ''] for r in moi('free_wifi_info/info') if (q := at(r))]
 
 
 def bike(P):
