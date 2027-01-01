@@ -5,7 +5,7 @@ jobs:
   p:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { w: [cn, op, ap, fs] } }
+    strategy: { fail-fast: false, matrix: { w: [op] } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/probe/p.py ${{ matrix.w }} || echo 고장

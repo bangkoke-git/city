@@ -39,10 +39,21 @@ if W == 'cn':
         for i in r: D[i.get('untyCntrctNo') or i.get('dcsnCntrctNo')] = i
     print('계약', len(D)); out('cn', list(D.values()))
 if W == 'op':
-    U = 'https://apis.data.go.kr/1230000/ao/OrderPlanSttusService/getOrderPlanSttusListCnstwkPPSSrch'; R = []
-    for q in ({'orderInsttNm': '양주'}, {'insttLctNm': '양주'}, {'bizNm': '양주'}, {'bizNm': '옥정'}, {'bizNm': '회천'}):
-        r = pages(U, type='json', orderBgnYm='202601', orderEndYm='202712', inqryBgnDt='202601010000', inqryEndDt=f(T) + '2359', **q); print(q, len(r), r[:2] if r and r[0] == '!' else ''); R += [] if r and r[0] == '!' else r
-    out('op', R)
+    U = 'https://apis.data.go.kr/1230000/ao/OrderPlanSttusService/getOrderPlanSttusListCnstwkPPSSrch'; D = {}
+    for a, b, c, d in (('202601', '202612', '202612010000', '202612312359'), ('202701', '202712', '202612010000', '202701012359'), ('202612', '202612', '202612010000', '202612312359'), ('202612', '202612', '202612010000', '202612072359'), ('202701', '202701', '202612260000', '202701012359')):
+        r = rows(get(U, serviceKey=K, type='json', numOfRows=10, pageNo=1, orderBgnYm=a, orderEndYm=b, inqryBgnDt=c, inqryEndDt=d, orderInsttNm='양주')); print(a, b, c, d, r[0], str(r[1])[:200])
+    J = []; m = []
+    for k in range(13): y, x = divmod(2026 * 12 + k, 12); m.append(dt.date(y, x + 1, 1))
+    for s in m:
+        e = (s + dt.timedelta(32)).replace(day=1) - dt.timedelta(1)
+        for oy in (('202601', '202612'), ('202701', '202712')):
+            for q in ({'orderInsttNm': '양주'}, {'bizNm': '양주'}, {'bizNm': '옥정'}, {'bizNm': '회천'}): J.append(dict(type='json', orderBgnYm=oy[0], orderEndYm=oy[1], inqryBgnDt=f(s) + '0000', inqryEndDt=f(min(e, T)) + '2359', **q))
+    with cf.ThreadPoolExecutor(3) as x: R = list(x.map(lambda q: pages(U, **q), J))
+    bad = [r for r in R if r and r[0] == '!']; print('물음', len(J), '실패', len(bad), bad[:2])
+    for r in R:
+        if r and r[0] == '!': continue
+        for i in r: D[i.get('orderPlanUntyNo') or json.dumps(i, sort_keys=True)] = i
+    print('계획', len(D)); out('op', list(D.values()))
 if W == 'ap':
     U = 'https://apis.data.go.kr/1613000/ArchPmsHubService/getApBasisOulnInfo'; R = []
     for c in range(101, 125):
