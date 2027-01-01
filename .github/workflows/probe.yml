@@ -1,0 +1,12 @@
+name: 시험
+on: { push: { branches: ['claude/project-thread-y8hgf8'], paths: ['.github/probe/**', '.github/workflows/probe.yml'] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { w: [cn, op, ap, fs] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/probe/p.py ${{ matrix.w }} || echo 고장
+        env: { DATA_GO_KR_KEY: '${{ secrets.DATA_GO_KR_KEY }}' }
