@@ -22,6 +22,9 @@
   오피스텔(2026-12-31 신청)은 지도에 단지로 있는 곳(어반888·진산블루시엘 등)만 여기에, 나머지 건물은 offi.py → offi.json
   dg·fl = 비싸게 거래된 동과 한 층의 값(dong.py)
   jn {이름표: [달마다 새 전세 계약 수, from 달부터 받은 달까지 24개]} (2027-01-02 사용자 '새 전세 계약 수' 그래프). deal_all.json의 전세 줄에서 넷째 칸이 1(갱신)인 것만 뺀 수라 '지난 거래 더 보기'와 늘 같음. 갱신인지 안 적힌 계약은 새 계약으로 셈. 2년 동안 하나도 없으면 안 적음. 동네로 모으고 임대 단지를 빼는 일은 화면(sims/news/block.html @JN)이 함
+  jw = jn과 같은 모양의 새 월세(2027-01-02 사용자 "월세도 저런 데이터 필요할거 같아"). wr {이름표: [전용, 보증금, 월세, 달 차례(jn의 몇째 칸), 전용, …]} 최근 RENT달의 새 월세 금액을 네 개씩 이어 적음('많이 맺은 금액'용)
+  sn = jn과 같은 모양의 매매(직거래는 뺌, 분양권은 안 들어감). 의정부·경기도와 견주는 값은 gg.json(gg.py)
+    jw·wr은 임대 회사가 정한 값으로 한꺼번에 빌려준 계약은 뺌(보증금이 500만 원으로 나눠떨어지지 않고 같은 넓이·보증금·월세가 SAME건 이상: 제이드웰의 8,096만 / 42만 같은 것)
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 사고판 적이 없는 임대 단지만 모든 칸이 같은 줄을 하나로
 okjeong/new.json = 새로 신고된 거래와 신고가(2026-12-31 사용자) {at, d [[단지, 전용, 공급, 갈래 0 매매·1 전세·2 월세·3 분양권, 거래 줄(위와 같은 모양), 처음 본 날(YYYYMMDD), 신고가면 [그전 최고가, 그 계약일]], …] 최근 SHOW일 동안 새로 나타난 것, hi {단지: [[전용, 최고가, 계약일, 층, 그전 최고가, 그 계약일, 공급], …]} 1년 안에 나온 신고가}
   신고가 = 그 평형의 그전 매매(직거래 빼고, 2006년부터 모두, 옛것은 okjeong/old/)가 LEAST건은 있고 그 모두보다 비싼 것. 처음 거래된 평형은 견줄 것이 없어 안 셈. 취소되면 저절로 빠짐
@@ -358,11 +361,26 @@ def lines(d):
     return '{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False, separators=(",", ":"))}' for k, v in d.items()) + '\n}'
 
 
-def newly(full, yms):
-    """달마다 새 전세 계약 수(머리말의 jn). yms = months()의 차례(새 달부터)"""
+RENT, SAME = 15, 5
+
+
+def newly(full, yms, wage=False, kind=1):
+    """달마다 새 전세 계약 수(머리말의 jn). yms = months()의 차례(새 달부터). wage면 새 월세의 (jw, wr), kind 0이면 매매(직거래 뺌)"""
+    if wage:
+        cnt, amt, at = {}, {}, {ym: i for i, ym in enumerate(reversed(yms))}
+        for name, T in full.items():
+            L = [(t[0], r[0], r[1], at[str(r[2])[:6]]) for t in T for r in t[3] if not r[4] and str(r[2])[:6] in at]
+            same = collections.Counter(q[:3] for q in L)
+            L = [q for q in L if q[1] % 500 == 0 or same[q[:3]] < SAME]
+            c = collections.Counter(q[3] for q in L)
+            if L:
+                cnt[name] = [c[i] for i in range(len(yms))]
+            if L := [q for q in L if q[3] >= len(yms) - RENT]:
+                amt[name] = [v for q in L for v in q]
+        return cnt, amt
     out = {}
     for name, T in full.items():
-        c = collections.Counter(str(r[1])[:6] for t in T for r in t[2] if not r[3])
+        c = collections.Counter(str(r[1])[:6] for t in T for r in t[2 if kind else 1] if not r[3])
         row = [c[ym] for ym in reversed(yms)]
         if any(row):
             out[name] = row
@@ -452,13 +470,13 @@ def main():
     high, step = dong.make(deals, flat)   # 빈 dong·floor = 12/29 낮에 열어 둔 옛 화면이 멈추지 않게. 2027년에는 빼도 됨
     print('비싸게 거래된 동', len(high), '단지', json.dumps(high, ensure_ascii=False))
     print('한 층의 값', len(step), '단지')
-    lease = newly(full, yms)
+    sale, lease, (wage, rents) = newly(full, yms, kind=0), newly(full, yms), newly(full, yms, True)
     save_new(fresh(full, pre, cur_all, cur.get('pre', {}), {(n, t[0]): t[1] for n, T in names.items() for t in T}, today), today)
-    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'yr': year, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step, 'jn': lease}, full])):
+    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'yr': year, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step, 'sn': sale, 'jn': lease, 'jw': wage, 'wr': rents}, full])):
         print('그대로')
         return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "yr": {lines(year)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}, "jn": {lines(lease)}}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "yr": {lines(year)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}, "sn": {lines(sale)}, "jn": {lines(lease)}, "jw": {lines(wage)}, "wr": {lines(rents)}}}\n')
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')

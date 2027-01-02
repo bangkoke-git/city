@@ -170,7 +170,7 @@ def facts(p, I, F, P):
 
 
 def leases(D):
-    """달마다 새 전세 계약 수(deal.json의 jn, 2027-01-02 사용자) → (달 이름들, 다 모인 마지막 달의 차례). 지도(sims/news/block.html의 새 전세 창)와 같은 기준: 그 달이 끝나고 30일이 안 지났으면 '집계 중'"""
+    """달마다 매매·새 전세·새 월세 계약 수(deal.json의 sn·jn·jw, 2027-01-02 사용자) → (달 이름들, 다 모인 마지막 달의 차례). 지도(sims/news/block.html의 계약 수 창)와 같은 기준: 그 달이 끝나고 30일이 안 지났으면 '집계 중'"""
     m0, at = int(D['from'][:4]) * 12 + int(D['from'][4:]) - 1, dt.date(int(D['at'][:4]), int(D['at'][4:6]), int(D['at'][6:]))
     n = int(D['at'][:4]) * 12 + int(D['at'][4:6]) - m0
     end = n - 1
@@ -179,7 +179,31 @@ def leases(D):
     return [f'{(m0 + i) % 12 + 1}월' for i in range(n)], end
 
 
-def lease_say(v, use, D):
+def rent_top(name, T, D):
+    """요즘 많이 맺은 월세 금액 한 줄. 지도(sims/news/block.html의 amount·lead)와 글자까지 같아야 함: 크기마다 가장 많이 쓴 보증금, 그 보증금 계약을 월세 순서로 세운 한가운데 것"""
+    w, e, G = (D.get('wr') or {}).get(name) or [], leases(D)[1], {}
+    for a, d, m, i in zip(*[iter(w)] * 4):
+        if i >= e - 11:
+            t = next((t for t in T if t[0] == a), [a, 0])
+            G.setdefault(size(t), [int(re.sub(r'\D', '', size(t))), {}])[1].setdefault(d, []).append(m)
+    B = []
+    for t, (k, M) in G.items():
+        n, q = sum(map(len, M.values())), sorted((-len(m), d) for d, m in M.items() if len(m) >= 3)
+        if n >= 5 and q:
+            m = sorted(M[q[0][1]])
+            B.append((-n, k, f'{t} 월세는 보증금 {won(q[0][1])} 원에 월 {won(m[(len(m) - 1) // 2])} 원이 가장 흔해요.'))
+    return min(B)[2] if B else ''
+
+
+def lease_say(v, use, D, kind=1):
+    """kind 0 매매, 1 전세, 2 월세. 전세 글을 만들고 낱말만 바꿈(지도의 word와 같은 차례)"""
+    L = lease_word(v, use if kind else '', D)
+    for a, b in [(), [('새 전세', '매매'), ('전세', '매매'), ('나가고', '이뤄지고'), ('나갔어요', '이뤄졌어요')]][kind == 0] or [('전세', ['', '전세', '월세'][kind])]:
+        L = [t.replace(a, b) for t in L]
+    return L
+
+
+def lease_word(v, use, D):
     """총평 한 줄과 까닭. 지도(sims/news/block.html의 say1)와 글자까지 같아야 함: 한쪽을 고치면 다른 쪽도"""
     M, e = leases(D)
     E = int(D['from'][:4]) * 12 + int(D['from'][4:]) - 1 + e
@@ -231,10 +255,11 @@ def deals(T, D, name='', slug='', top=(), rent=False, use=''):
     if name and any(t[2] or t[3] or t[4] for t in T):
         q = max(top, key=lambda q: q[2], default=None)
         extra = f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 가격 그래프"><span><b>{f"🎉 {py(q[0])} 신고가 {won(q[1])} 원" if q else "📈 가격 그래프"}</b><small>{f"{q[2] // 10000}년 {q[2] // 100 % 100}월 · " if q else ""}그동안 매매·전세·월세가 어떻게 움직였는지 봐요</small></span><span class="lvB">상세보기 ›</span></a>' + extra
-    v = (D.get('jn') or {}).get(name)
-    if v and not rent:   # 임대 단지는 지도에서도 뺌
-        t, why = lease_say(v, use, D)
-        extra += f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=jn" data-c="상세보기 / 새 전세 계약 수"><span><b>📝 {t}</b><small>{why}</small></span><span class="lvB">상세보기 ›</span></a>'
+    for k, (q, w) in enumerate((('sn', '매매'), ('jn', '새 전세'), ('jw', '새 월세'))):
+        v = (D.get(q) or {}).get(name)
+        if v and not rent:   # 임대 단지는 지도에서도 뺌
+            t, why = lease_say(v, use, D, k); m = rent_top(name, T, D) if k == 2 else ''
+            extra += f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to={q}" data-c="상세보기 / {w} 계약 수"><span><b>{"📊📝💰"[k]} {t}</b><small>{why}{" " + m if m else ""}</small></span><span class="lvB">상세보기 ›</span></a>'
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
 {extra}
@@ -388,7 +413,7 @@ def listing(L, I, F, ac, fac):
     G = {}
     for p in L:
         G.setdefault(p['area'], []).append(p)
-    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n<p class="go"><a class="b v" href="../okjeong/#jn=&amp;tab=jn" data-c="목록에서 새 전세 계약 수">📝 동네마다 새 전세 계약 수 보기</a></p>\n' + fac
+    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n<p class="go"><a class="b v" href="../okjeong/#jn=&amp;tab=jn" data-c="목록에서 새 전세 계약 수">📝 동네마다 매매·전세·월세 계약 수 보기</a></p>\n' + fac
     for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍지구', '삼숭동', '양주역 둘레'):
         q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
         if q:
@@ -441,7 +466,7 @@ def main():
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
     A = get('aca')
     I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
-    D['pre'], D['dg'], D['fl'], D['rank'], D['jn'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dg', 'fl', 'rank', 'jn'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
+    D['pre'], D['dg'], D['fl'], D['rank'], D['sn'], D['jn'], D['jw'], D['wr'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dg', 'fl', 'rank', 'sn', 'jn', 'jw', 'wr'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
     D['hi'] = {key(k): v for k, v in (get('new').get('hi') or {}).items()}   # 1년 안의 신고가(2026-12-31)
     no = [p['name'] for p in L if not photo(p['slug'])]
     if no:
