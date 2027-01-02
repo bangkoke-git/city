@@ -179,7 +179,23 @@ def leases(D):
     return [f'{(m0 + i) % 12 + 1}월' for i in range(n)], end
 
 
-def deals(T, D, name='', slug='', top=(), rent=False):
+def lease_say(v, use, D):
+    """총평 한 줄과 까닭. 지도(sims/news/block.html의 say1)와 글자까지 같아야 함: 한쪽을 고치면 다른 쪽도"""
+    M, e = leases(D)
+    E = int(D['from'][:4]) * 12 + int(D['from'][4:]) - 1 + e
+    u = int(use[:4]) * 12 + int(use[4:6]) - 1 if use else -10 ** 6
+    a, b, c = (sum(v[i - 2:i + 1]) for i in (e, e - 3, e - 12))
+    more = lambda p, q: p > q and p - q >= max(.2 * q, 1.5 * math.sqrt(p + q))
+    s0 = f'최근 석 달({M[e - 2][:-1]}~{M[e]}) 동안 새 전세 {a}건이 계약됐어요.'
+    if u > E - 12:
+        return ('입주와 함께 전세가 활발하게 나가고 있어요' if a >= 5 else '입주가 시작되고 전세가 나가고 있어요', f'{s0} 입주할 때는 전세 계약이 한꺼번에 몰리는 편이에요.') if a else ('새 전세 계약이 쌓이기를 기다리고 있어요', '입주한 지 얼마 안 된 아파트예요. 계약이 신고되면 저절로 바뀌어요.')
+    if a + b + c < 12:
+        return f'최근 석 달 동안 새 전세 {a}건이 나갔어요' if a else '새 전세가 가끔 나오는 아파트예요', f'바로 앞 석 달은 {b}건, 1년 전 이맘때는 {c}건이었어요. 계약이 적은 아파트는 한두 건에도 달라 보여서 흐름은 더 지켜봐야 해요.'
+    t = '전세가 활발하게 나가고 있어요' if more(a, b) and more(a, c) else '전세가 다시 활발해지고 있어요' if more(a, b) else '1년 전보다 전세가 활발하게 나가고 있어요' if more(a, c) else ('입주 때 몰렸던 계약이 지나고 차분해졌어요' if u > E - 24 else '요즘은 전세 계약이 차분한 편이에요') if more(b, a) or more(c, a) else '전세가 꾸준히 나가고 있어요'
+    return t, s0 + ' ' + (f'바로 앞 석 달보다 {a - b}건 많아요.' if a > b else '바로 앞 석 달과 같아요.' if a == b else f'바로 앞 석 달은 {b}건이었어요.') + ' ' + (f'1년 전 이맘때보다 {a - c}건 많아요.' if a > c else '1년 전 이맘때와 같아요.' if a == c else f'1년 전 이맘때는 {c}건이었어요.')
+
+
+def deals(T, D, name='', slug='', top=(), rent=False, use=''):
     if not T:
         return ''
     # '1년 보통'(2026-12-28): 지도의 순위·시세 칸과 같은 보통 거래가(deal.json rank의 셋째 칸). 지도(rank/block.html LEAST)처럼 3건이 안 되면 안 적음
@@ -217,8 +233,8 @@ def deals(T, D, name='', slug='', top=(), rent=False):
         extra = f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 가격 그래프"><span><b>{f"🎉 {py(q[0])} 신고가 {won(q[1])} 원" if q else "📈 가격 그래프"}</b><small>{f"{q[2] // 10000}년 {q[2] // 100 % 100}월 · " if q else ""}그동안 매매·전세·월세가 어떻게 움직였는지 봐요</small></span><span class="lvB">상세보기 ›</span></a>' + extra
     v = (D.get('jn') or {}).get(name)
     if v and not rent:   # 임대 단지는 지도에서도 뺌
-        M, e = leases(D); k = range(max(0, e - 2), e + 1); wait = sum(v[e + 1:])
-        extra += f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=jn" data-c="상세보기 / 새 전세 계약 수"><span><b>📝 {"새 전세 계약 " + " · ".join(f"{M[i]} {v[i]}건" for i in k) if any(v[i] for i in k) else "달마다 새 전세 계약 수"}</b><small>살던 사람이 다시 맺은 계약은 뺐어요{f". 그 뒤로 신고된 {wait}건은 집계 중이에요" if wait else ""}</small></span><span class="lvB">상세보기 ›</span></a>'
+        t, why = lease_say(v, use, D)
+        extra += f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=jn" data-c="상세보기 / 새 전세 계약 수"><span><b>📝 {t}</b><small>{why}</small></span><span class="lvB">상세보기 ›</span></a>'
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
 {extra}
@@ -353,7 +369,7 @@ def page(p, L, I, F, P, D, A, AC):
         body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 실제 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T and V is None:
         body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
-    body += deals(T, D, k, slug, D['hi'].get(k, []), bool(I.get(k, {}).get('rent'))) + presale(V, D, name, slug, bool(T))
+    body += deals(T, D, k, slug, D['hi'].get(k, []), bool(I.get(k, {}).get('rent')), I.get(k, {}).get('use') or '') + presale(V, D, name, slug, bool(T))
     if len(ty) > 1:
         body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
     body += types(name, slug)
