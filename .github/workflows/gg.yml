@@ -18,7 +18,7 @@ jobs:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
       - name: 시험 가지에 저장
         run: |
-          git add -A okjeong/gg.json .github/gg_apt.json
+          for f in okjeong/gg.json .github/gg_apt.json; do [ -f $f ] && git add $f; done
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
