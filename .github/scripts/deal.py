@@ -21,6 +21,7 @@
   전세·월세 줄은 갱신이고 앞 계약이 신고됐으면 뒤에 [앞 보증금, 앞 월세, 1이면 갱신요구권 씀]이 더 붙음
   오피스텔(2026-12-31 신청)은 지도에 단지로 있는 곳(어반888·진산블루시엘 등)만 여기에, 나머지 건물은 offi.py → offi.json
   dg·fl = 비싸게 거래된 동과 한 층의 값(dong.py)
+  jn {이름표: [달마다 새 전세 계약 수, from 달부터 받은 달까지 24개]} (2027-01-02 사용자 '새 전세 계약 수' 그래프). deal_all.json의 전세 줄에서 넷째 칸이 1(갱신)인 것만 뺀 수라 '지난 거래 더 보기'와 늘 같음. 갱신인지 안 적힌 계약은 새 계약으로 셈. 2년 동안 하나도 없으면 안 적음. 동네로 모으고 임대 단지를 빼는 일은 화면(sims/news/block.html @JN)이 함
 deal_all.json {이름표: [[전용면적㎡, 매매, 전세, 월세], …]} 2년 치 모두(시세 칸의 '지난 거래 더 보기'를 누를 때만 받음). 줄 모양과 차례는 위와 같고, 사고판 적이 없는 임대 단지만 모든 칸이 같은 줄을 하나로
 okjeong/new.json = 새로 신고된 거래와 신고가(2026-12-31 사용자) {at, d [[단지, 전용, 공급, 갈래 0 매매·1 전세·2 월세·3 분양권, 거래 줄(위와 같은 모양), 처음 본 날(YYYYMMDD), 신고가면 [그전 최고가, 그 계약일]], …] 최근 SHOW일 동안 새로 나타난 것, hi {단지: [[전용, 최고가, 계약일, 층, 그전 최고가, 그 계약일, 공급], …]} 1년 안에 나온 신고가}
   신고가 = 그 평형의 그전 매매(직거래 빼고, 2006년부터 모두, 옛것은 okjeong/old/)가 LEAST건은 있고 그 모두보다 비싼 것. 처음 거래된 평형은 견줄 것이 없어 안 셈. 취소되면 저절로 빠짐
@@ -357,6 +358,17 @@ def lines(d):
     return '{\n' + ',\n'.join(f' {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False, separators=(",", ":"))}' for k, v in d.items()) + '\n}'
 
 
+def newly(full, yms):
+    """달마다 새 전세 계약 수(머리말의 jn). yms = months()의 차례(새 달부터)"""
+    out = {}
+    for name, T in full.items():
+        c = collections.Counter(str(r[1])[:6] for t in T for r in t[2] if not r[3])
+        row = [c[ym] for ym in reversed(yms)]
+        if any(row):
+            out[name] = row
+    return out
+
+
 def main():
     cur, cur_all = read(OUT), read(ALL)
     today = fee.NOW.strftime('%Y%m%d')
@@ -440,12 +452,13 @@ def main():
     high, step = dong.make(deals, flat)   # 빈 dong·floor = 12/29 낮에 열어 둔 옛 화면이 멈추지 않게. 2027년에는 빼도 됨
     print('비싸게 거래된 동', len(high), '단지', json.dumps(high, ensure_ascii=False))
     print('한 층의 값', len(step), '단지')
+    lease = newly(full, yms)
     save_new(fresh(full, pre, cur_all, cur.get('pre', {}), {(n, t[0]): t[1] for n, T in names.items() for t in T}, today), today)
-    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'yr': year, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step}, full])):
+    if [cur, cur_all] == json.loads(json.dumps([{'at': today, 'from': yms[-1], 'names': names, 'rank': rank, 'yr': year, 'pre': pre, 'dong': {}, 'floor': {}, 'dg': high, 'fl': step, 'jn': lease}, full])):
         print('그대로')
         return 0 if ok else MISS
     with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "yr": {lines(year)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}}}\n')
+        f.write(f'{{"at": "{today}", "from": "{yms[-1]}", "names": {lines(names)}, "rank": {lines(rank)}, "yr": {lines(year)}, "pre": {lines(pre)}, "dong": {{}}, "floor": {{}}, "dg": {lines(high)}, "fl": {lines(step)}, "jn": {lines(lease)}}}\n')
     with open(ALL, 'w', encoding='utf-8') as f:
         f.write(lines(full) + '\n')
     print('저장', len(names), '단지')
