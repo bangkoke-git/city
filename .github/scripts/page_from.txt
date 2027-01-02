@@ -8,4 +8,4 @@ okjeong/info.json e657b7114f7c5f7fc36bae96a743f1d20187d2f3
 okjeong/kid.json 8cfda309e6587f76436916db9c1b082536646e51
 okjeong/kinder.json a427e2043152b8902765571b8184f649a5fe14b6
 okjeong/pop.json 5d699804098a415c47eff145ebee9691449ae562
-okjeong/types.json 048daeb57c1371ece8e521ff2e66d81c478c3dad
+okjeong/types.json 7f5146a85a1e4c4bb9027549ef81aee3a60a3b43
