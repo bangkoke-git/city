@@ -3,8 +3,7 @@
 계약 = deal.py와 같은 국토교통부 아파트 매매·전월세 실거래가. 세대수 = 한국부동산원 공동주택 단지 식별정보(data.go.kr 15106861, 석 달마다 올라오는 파일 하나, 열쇠 필요 없음). 지도의 '매매·전세·월세 계약 수' 창이 우리 동네와 견주는 선으로 씀
 {at 받은 날, m {달: {시군구: [세대수, 매매, 새 전세, 새 월세], …}, …}}: 시군구 = 41 경기도 전체 · 41150 의정부 · 41630 양주(우리 지도의 셈과 맞는지 볼 때만). 24달
 - 세는 기준은 지도(deal.py의 sn·jn·jw)와 같음: 취소·직거래(매매)·갱신(전월세)을 빼고, 임대 단지를 뺌. 임대 회사가 정한 값의 월세도 뺌
-- 세대수와 계약을 같은 단지에서만 셈: 땅 번호(없으면 이름)로 이은 단지 가운데 매매가 한 번이라도 있던 곳(임대 아파트는 팔리지 않으므로 이렇게 빠짐. 지도 쪽도 견줄 때만 이 기준을 씀). 세대수는 그 달에 이미 입주한 단지만(사용승인한 달부터)
-- u = 단지 파일에 실린 가장 새 아파트의 사용승인한 달. 그 뒤에 입주한 아파트는 파일에 없어서 세 곳 모두 견주기에서 빠짐(지도도 이 달로 거름)
+- 세대수와 계약을 같은 단지에서만 셈: 땅 번호(없으면 이름)로 이은 단지 가운데 매매가 한 번이라도 있던 곳(임대 아파트는 팔리지 않으므로 이렇게 빠짐. 지도 쪽도 견줄 때만 이 기준을 씀). 그 달에 입주(사용승인)한 지 2년이 넘은 단지만(grown. 첫 2년은 모두 계약 기간 중이라 계약이 적음, 2027-01-02 사용자. 지도도 같음)
 - 평소에는 최근 NEAR달만 다시 받고, 매달 FULL일과 빠진 달이 있을 때는 그 달들도. FULL일에는 단지 파일도 새로
 - .github/gg_apt.json {단지번호: [이름, 시군구, 동·리, 땅 번호, 세대수, 사용승인한 달, 1이면 팔린 적 있음]}
 K-apt 기본 정보는 한 곳에 10초 넘게 걸릴 때가 있어(1/2) 안 씀. 기록(로그)은 누구나 볼 수 있으니 주소·인증키를 절대 찍지 말 것."""
@@ -148,8 +147,8 @@ def main():
                 A[c][6] = 1
     for ym, C in LATE:
         for c, v in C.items():
-            if not A[c][6]:
-                N['팔린 적 없는 단지라 뺌'] += sum(v)
+            if not A[c][6] or not grown(A[c], ym):
+                N['팔린 적 없거나 입주 2년 안이라 뺌'] += sum(v)
                 continue
             for g in ('41', A[c][1]):
                 for k in (1, 2, 3):
@@ -161,16 +160,20 @@ def main():
     print('이은 비율', dict(N), '팔린 적 있는 단지', sum(v[6] for v in A.values()), '/', len(A))
     out = {ym: have[ym] for ym in yms if ym in have and ym not in want}
     for ym in want:
-        out[ym] = {g: [sum(v[4] for v in A.values() if v[6] and v[5] <= int(ym) and v[1].startswith(g)), *(M[ym, g][k] for k in (1, 2, 3))] for g in AREA}
+        out[ym] = {g: [sum(v[4] for v in A.values() if v[6] and grown(v, ym) and v[1].startswith(g)), *(M[ym, g][k] for k in (1, 2, 3))] for g in AREA}
     out = {ym: out[ym] for ym in reversed(yms)}
     for g, n in AREA.items():
         print(n, [(ym, *out[ym][g]) for ym in out])
     save(APT, A)
-    if [out, was.get('u')] != [have, max(v[5] for v in A.values())]:
+    if out != have:
         with open(OUT, 'w', encoding='utf-8') as f:
-            f.write(json.dumps({'at': fee.NOW.strftime('%Y%m%d'), 'u': max(v[5] for v in A.values()), 'm': out}, separators=(',', ':')) + '\n')
+            f.write(json.dumps({'at': fee.NOW.strftime('%Y%m%d'), 'm': out}, separators=(',', ':')) + '\n')
         print('저장')
     return 0
+
+
+def grown(v, ym):
+    return v[5] + 200 <= int(ym)
 
 
 def save(p, A):
