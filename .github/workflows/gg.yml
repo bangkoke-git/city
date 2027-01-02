@@ -1,25 +1,36 @@
 name: 경기도 계약 수 받아 오기
 on:
+  schedule:
+    - cron: '50 20 * * *'   # 한국 시간 날마다 05:50. 최근 넉 달만(약 400번), 매달 6일에는 24달 모두(약 2,400번). 실거래가 갱신(deal.yml)과 같은 자료라 겹치지 않는 때로
   push:
-    branches: [claude/project-thread-nd2095]
+    branches: [main]
     paths: ['.github/scripts/gg.py', '.github/workflows/gg.yml']
+  workflow_dispatch:
+    inputs:
+      try: { description: '몇 번째로 받는지(저절로 채워짐)', default: '1' }
 permissions:
   contents: write
-  actions: write
+  actions: write   # 못 받으면 새 컴퓨터에서 다시 받기를 맡김(steady.py)
 concurrency: { group: gg, cancel-in-progress: false }
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/scripts/gg.py || echo "끝 번호 $?"
+      - id: run   # 10일 내내 못 받거나 스크립트가 고장 나면 알림(steady.py). 못 받으면 지난 값 그대로
+        run: python3 .github/scripts/steady.py gg 10 75 python3 .github/scripts/gg.py
         env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-      - name: 시험 가지에 저장
+          GH_TOKEN: ${{ github.token }}
+          TRY: ${{ inputs.try }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}   # 공공데이터포털 인증키(GitHub 비밀값에만 있음)
+      - name: 바뀌었으면 저장(main에서만)
+        if: github.ref == 'refs/heads/main'
+        run: bash .github/scripts/save.sh '경기도 계약 수 자동 갱신' okjeong/gg.json .github/gg_apt.json .github/miss
+      - name: 알릴 일이 있으면 실패로 끝내 메일 보내기
+        if: steps.run.outputs.alert
+        env:
+          ALERT: ${{ steps.run.outputs.alert }}
         run: |
-          for f in okjeong/gg.json .github/gg_apt.json .github/gg_part.json; do [ -f $f ] && git add $f; done
-          git diff --cached --quiet && exit 0
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
-          git commit -qm '경기도 계약 수 첫 자료' && git pull --rebase origin "$GITHUB_REF_NAME" && git push
+          echo "::error::$ALERT"
+          exit 1
