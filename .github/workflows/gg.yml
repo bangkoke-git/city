@@ -1,0 +1,25 @@
+name: 경기도 계약 수 받아 오기
+on:
+  push:
+    branches: [claude/project-thread-nd2095]
+    paths: ['.github/scripts/gg.py', '.github/workflows/gg.yml']
+permissions:
+  contents: write
+  actions: write
+concurrency: { group: gg, cancel-in-progress: false }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/gg.py || echo "끝 번호 $?"
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - name: 시험 가지에 저장
+        run: |
+          git add -A okjeong/gg.json .github/gg_apt.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898700+github-actions[bot]@users.noreply.github.com'
+          git commit -qm '경기도 계약 수 첫 자료' && git pull --rebase origin "$GITHUB_REF_NAME" && git push
