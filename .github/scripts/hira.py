@@ -27,7 +27,10 @@ hget = kid.hget = ask1
 
 
 def listing():   # 양주시의 병원 모두 {이름: (번호, 갈래)}. 같은 이름이 둘이면 뺌
-    i = [q for q in hget('hospInfoServicev2/getHospBasisList', yadmNm='양주예쓰병원') if q.get('addr', '').startswith('경기도 양주시')][0]; R = []
+    i = [q for q in hget('hospInfoServicev2/getHospBasisList', yadmNm='양주예쓰병원') if q.get('addr', '').startswith('경기도 양주시')]; R = []
+    if not i:   # 서버가 '0건'이라고 잘못 답한 날(2027-01-02). 고장이 아니라 못 받음
+        raise No('빈 목록')
+    i = i[0]
     for p in range(1, 9):
         L = call(HIRA + 'hospInfoServicev2/getHospBasisList', 'DATA_GO_KR_KEY', 'serviceKey', hread, tries=14, wait=15, rest=.8, numOfRows='100', pageNo=str(p), sgguCd=i['sgguCd']); R += L
         if len(L) < 100:
@@ -51,6 +54,10 @@ def money(y):   # 비급여: 같은 항목이 여러 줄이면 가장 낮은 값
     return [[a, b, min(v), max(v)] for (a, b), v in G.items()]
 
 
+def keep(o, v):   # 서버가 '0건'이라고 잘못 답하는 때가 있어, 있던 칸이 사라지면 한 번은 지난 값을 두고(chk) 다음에도 없을 때만 지움
+    return {**o, **v, 'chk': 1} if set(o) - set(v) - {'chk'} and not o.get('chk') else v
+
+
 def main():
     F = json.load(open(OUT, encoding='utf-8')) if os.path.exists(OUT) else {'at': '', 'h': {}, 'np': {}}; H, M, was = F['h'], F['np'], json.dumps(F, ensure_ascii=False); hosp = json.load(open('okjeong/hosp.json', encoding='utf-8'))['h']
     C = [r[0] for r in json.load(open('okjeong/clinic.json', encoding='utf-8'))['c'] if set(r[1]) - {'p'}]; mine = sorted({n for n in C if n not in hosp and n + '의원' not in hosp}); ID = listing(); no = [n for n in mine if flat(n) not in ID]; print('창이 있는 병원', len(mine), '심평원에서 못 찾은 곳', len(no), no[:40]); bad = 0
@@ -67,7 +74,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(3 if PART[1] < 2 else 1) as X:
         for n, v in X.map(one, ask):
             if v:
-                H[n] = v
+                H[n] = keep(H.get(n, {}), v)
             elif v == 0:
                 late += 1
             else:
