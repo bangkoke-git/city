@@ -169,7 +169,17 @@ def facts(p, I, F, P):
     return R
 
 
-def deals(T, D, name='', slug='', top=()):
+def leases(D):
+    """달마다 새 전세 계약 수(deal.json의 jn, 2027-01-02 사용자) → (달 이름들, 다 모인 마지막 달의 차례). 지도(sims/news/block.html의 새 전세 창)와 같은 기준: 그 달이 끝나고 30일이 안 지났으면 '집계 중'"""
+    m0, at = int(D['from'][:4]) * 12 + int(D['from'][4:]) - 1, dt.date(int(D['at'][:4]), int(D['at'][4:6]), int(D['at'][6:]))
+    n = int(D['at'][:4]) * 12 + int(D['at'][4:6]) - m0
+    end = n - 1
+    while end > 0 and dt.date((m0 + end + 1) // 12, (m0 + end + 1) % 12 + 1, 1) + dt.timedelta(29) > at:
+        end -= 1
+    return [f'{(m0 + i) % 12 + 1}월' for i in range(n)], end
+
+
+def deals(T, D, name='', slug='', top=(), rent=False):
     if not T:
         return ''
     # '1년 보통'(2026-12-28): 지도의 순위·시세 칸과 같은 보통 거래가(deal.json rank의 셋째 칸). 지도(rank/block.html LEAST)처럼 3건이 안 되면 안 적음
@@ -205,6 +215,10 @@ def deals(T, D, name='', slug='', top=()):
     if name and any(t[2] or t[3] or t[4] for t in T):
         q = max(top, key=lambda q: q[2], default=None)
         extra = f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price" data-c="상세보기 / 가격 그래프"><span><b>{f"🎉 {py(q[0])} 신고가 {won(q[1])} 원" if q else "📈 가격 그래프"}</b><small>{f"{q[2] // 10000}년 {q[2] // 100 % 100}월 · " if q else ""}그동안 매매·전세·월세가 어떻게 움직였는지 봐요</small></span><span class="lvB">상세보기 ›</span></a>' + extra
+    v = (D.get('jn') or {}).get(name)
+    if v and not rent:   # 임대 단지는 지도에서도 뺌
+        M, e = leases(D); k = range(max(0, e - 2), e + 1); wait = sum(v[e + 1:])
+        extra += f'<a class="nwL" href="../../okjeong/#apt={slug}&amp;tab=price&amp;to=jn" data-c="상세보기 / 새 전세 계약 수"><span><b>📝 {"새 전세 계약 " + " · ".join(f"{M[i]} {v[i]}건" for i in k) if any(v[i] for i in k) else "달마다 새 전세 계약 수"}</b><small>살던 사람이 다시 맺은 계약은 뺐어요{f". 그 뒤로 신고된 {wait}건은 집계 중이에요" if wait else ""}</small></span><span class="lvB">상세보기 ›</span></a>'
     return f'''<section><h2>최근 실거래가</h2>
 <table><thead><tr><th scope="col">크기</th><th scope="col">매매</th><th scope="col">전세</th><th scope="col">월세</th></tr></thead><tbody>{rows}</tbody></table>
 {extra}
@@ -339,7 +353,7 @@ def page(p, L, I, F, P, D, A, AC):
         body += f'<p class="n">아직 입주 전이라 {"매매·전월세와" if V is not None else "실거래가와"} 실제 관리비 자료가 없어요. 입주한 뒤 자료가 나오면 저절로 채워져요.</p>\n'
     elif not T and V is None:
         body += '<p class="n">실거래가 자료가 아직 없어요. 자료가 들어오면 저절로 채워져요.</p>\n'
-    body += deals(T, D, k, slug, D['hi'].get(k, [])) + presale(V, D, name, slug, bool(T))
+    body += deals(T, D, k, slug, D['hi'].get(k, []), bool(I.get(k, {}).get('rent'))) + presale(V, D, name, slug, bool(T))
     if len(ty) > 1:
         body += '\n<section><h2>평형별 세대수</h2>\n<ul class="ty">' + ''.join(f'<li><b>{size(t)}</b> {n(t[2])}세대<small>전용 {int(t[0] + 1e-6)}㎡</small></li>' for t in ty) + '</ul></section>'
     body += types(name, slug)
@@ -358,7 +372,7 @@ def listing(L, I, F, ac, fac):
     G = {}
     for p in L:
         G.setdefault(p['area'], []).append(p)
-    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n' + fac
+    body = '<header><a href="../okjeong/" data-c="목록에서 지도 열기">3D 지도 열기</a></header>\n<main>\n<h1>양주 아파트 한눈에 보기</h1>\n<p class="w">단지를 누르면 3D 사진과 세대수, 배정 초등학교, 최근 실거래가가 나와요.</p>\n<p class="go"><a class="b v" href="../aca/" data-c="학원 모아보기">📚 양주 학원 ' + str(ac) + '곳 모아보기</a></p>\n<p class="go"><a class="b v" href="../okjeong/#jn=&amp;tab=jn" data-c="목록에서 새 전세 계약 수">📝 동네마다 새 전세 계약 수 보기</a></p>\n' + fac
     for g in ('옥정신도시', '회천신도시·덕계동', '덕정·고암동', '고읍지구', '삼숭동', '양주역 둘레'):
         q = sorted(G.get(g, []), key=lambda p: (p['plan'], p['site'], p['name']))
         if q:
@@ -411,7 +425,7 @@ def main():
     I, F, P, D = get('info')['names'], get('fee'), get('pop')['names'], get('deal')
     A = get('aca')
     I, F, P, D['names'] = ({key(k): v for k, v in m.items()} for m in (I, F, P, D['names']))
-    D['pre'], D['dg'], D['fl'], D['rank'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dg', 'fl', 'rank'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
+    D['pre'], D['dg'], D['fl'], D['rank'], D['jn'] = ({key(k): v for k, v in D.get(q, {}).items()} for q in ('pre', 'dg', 'fl', 'rank', 'jn'))   # rank도(2026-12-29): 이름에 띄어쓰기가 있는 단지는 '1년 보통'이 빠져 있었음
     D['hi'] = {key(k): v for k, v in (get('new').get('hi') or {}).items()}   # 1년 안의 신고가(2026-12-31)
     no = [p['name'] for p in L if not photo(p['slug'])]
     if no:
